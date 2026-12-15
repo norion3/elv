@@ -1,13 +1,18 @@
 /**
  * simulation.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 6)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 6)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js / scenarios.js の参照を ?v=2 へ更新
- *   - [v2.0] 4本蛍光灯の個別制御(updateFloorLamps：allOn / farOut / midDead / sequentialOut / passOut / singleFlicker)および球切れ破裂音・蛍光灯環境ハム音量連動を実装
- *   - [v2.0] 誰も出ない部屋ドアが勝手に開閉するフェイント駆動(updateDoorFeints：ステレオ軋み音＆バタン閉鎖音付き)を実装
- *   - [v2.0] 新化け物3種(hatWoman / spiralMimic / splitShadow)の移動・擬態変貌・顔裂け進行度・固有予兆音(playPopopo / playVoidDrone)および左右ステレオパン連携を実装
- *   - [v2.0] ガラス閉鎖時の挙動を「叩きつけ(bang)」と「静かに見守る(stare：playGlassStare・ヒビ/シェイクなし静止凝視)」へ分岐
- *   - [v2.0] triggerJumpscare にて化け物別の6系統ゲームオーバー音(MONSTER_JUMPSCARE_STYLE)および演出系統別シェイク強度の連携を実装
+ *   - [v3.0] constants.js / world_state.js / audio.js / scenarios.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *   - [v3.0] onEntityHitGlass() にて glassSide('left'/'right') とガラス窓中央目標レーン(glassTargetLane：通常±0.33 / tall±0.39)を確定保存し、hitGlass 後の滑らかレーン補間により横ワープ防止および描画・ヒビ・ステレオ定位の左右100%一致を実装
+ *   - [v3.0] POST_CLOSE 終了判定を「接近個体のガラス到達後 0.70s 観察余韻（ハード上限 1.95s）」のハイブリッド判定へ刷新し、stare/bang 別の閉鎖後接近加速と合わせて到達前発車・無駄待ちを解消
+ *   - [v3.0] splitShadow の縦裂け進行度計算を monsters.js(v3.0) に合わせて開始深度 0.82(/0.44) へ同期
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 6)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js / scenarios.js の参照を ?v=2 へ更新
+ *            - 4本蛍光灯の個別制御(updateFloorLamps：allOn / farOut / midDead / sequentialOut / passOut / singleFlicker)および球切れ破裂音・蛍光灯環境ハム音量連動を実装
+ *            - 誰も出ない部屋ドアが勝手に開閉するフェイント駆動(updateDoorFeints：ステレオ軋み音＆バタン閉鎖音付き)を実装
+ *            - 新化け物3種(hatWoman / spiralMimic / splitShadow)の移動・擬態変貌・顔裂け進行度・固有予兆音(playPopopo / playVoidDrone)および左右ステレオパン連携を実装
+ *            - ガラス閉鎖時の挙動を「叩きつけ(bang)」と「静かに見守る(stare：playGlassStare・ヒビ/シェイクなし静止凝視)」へ分岐
+ *            - triggerJumpscare にて化け物別の6系統ゲームオーバー音(MONSTER_JUMPSCARE_STYLE)および演出系統別シェイク強度の連携を実装
  *   - [v1.0] (Initial Modular Architecture - Phase 6)
  *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 3ゲーム進行・物理・判定モジュールを新規作成
  *            - 60Hz固定タイムステップ更新(stepSimulation)・仮想時計(simTimeMs)進行・開始待機ガード(isWaitingStart)を実装
@@ -17,35 +22,41 @@
  * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・エンティティ移動・擬態変貌・鉄壁防御＆ガラス演出・救助/終了判定
  */
 
-import {
-    ENTITY_KIND,
-    GAME_CONFIG,
-    GAME_STATE,
-    GLASS_BEHAVIOR,
-    JUMPSCARE_STYLE,
-    LAMP_DEPTHS,
-    LAMP_PATTERN,
-    LIGHT_MODE,
-    MONSTER_JUMPSCARE_STYLE,
-    SIDE_DOOR_CONFIG,
-    TIMING,
-    clamp
-} from './constants.js?v=2';
-
-import {
-    worldState,
-    addGlassImpact,
-    clearGlassImpacts,
-    enqueueRescueToast,
-    requestRedraw,
-    resetFloorLamps,
-    resetWorldState,
-    setScenariosInPlace,
-    triggerViewportShake
-} from './world_state.js?v=2';
-
-import { audioEngine } from './audio.js?v=2';
-import { generateRunScenarios } from './scenarios.js?v=2';
+const _Q = new URL(import.meta.url).search;
+const [
+    {
+        ENTITY_KIND,
+        GAME_CONFIG,
+        GAME_STATE,
+        GLASS_BEHAVIOR,
+        JUMPSCARE_STYLE,
+        LAMP_DEPTHS,
+        LAMP_PATTERN,
+        LIGHT_MODE,
+        MONSTER_JUMPSCARE_STYLE,
+        SIDE_DOOR_CONFIG,
+        TIMING,
+        clamp
+    },
+    {
+        worldState,
+        addGlassImpact,
+        clearGlassImpacts,
+        enqueueRescueToast,
+        requestRedraw,
+        resetFloorLamps,
+        resetWorldState,
+        setScenariosInPlace,
+        triggerViewportShake
+    },
+    { audioEngine },
+    { generateRunScenarios }
+] = await Promise.all([
+    import(`./constants.js${_Q}`),
+    import(`./world_state.js${_Q}`),
+    import(`./audio.js${_Q}`),
+    import(`./scenarios.js${_Q}`)
+]);
 
 /** 順次消灯（sequentialOut）の発火スケジュール（奥 index 3 → 2 → 1） */
 const SEQUENTIAL_OUT_STEPS = Object.freeze([
@@ -94,6 +105,38 @@ function computeLampHumLevel() {
     const avgLamp = (states[0] + states[1] + states[2] + states[3]) * 0.25;
     const baseLight = clamp(worldState.lightIntensity, 0.1, 1.0);
     return clamp(avgLamp * baseLight, 0, 1);
+}
+
+/**
+ * ガラス到達時の左右窓側('left'|'right')を確定する
+ * - 明確な左右レーンがある場合はその側を使用
+ * - 中央レーン(約0)の場合は、同フロアで既にガラス到達済みの別個体と反対側を優先しつつ左右分散
+ * @param {object} ent
+ * @param {object|null} sc
+ * @returns {'left'|'right'}
+ */
+function resolveGlassSide(ent, sc) {
+    if (ent.glassSide === 'left' || ent.glassSide === 'right') {
+        return ent.glassSide;
+    }
+    if (ent.lane < -0.015) return 'left';
+    if (ent.lane > 0.015) return 'right';
+
+    if (sc && sc.entities) {
+        let leftCount = 0;
+        let rightCount = 0;
+        const entities = sc.entities;
+        for (let i = 0; i < entities.length; i++) {
+            const other = entities[i];
+            if (other === ent || !other.hitGlass) continue;
+            if (other.glassSide === 'left') leftCount++;
+            else if (other.glassSide === 'right') rightCount++;
+        }
+        if (leftCount > rightCount) return 'right';
+        if (rightCount > leftCount) return 'left';
+    }
+
+    return ((((ent.phase * 100) | 0) & 1) === 0) ? 'left' : 'right';
 }
 
 /**
@@ -267,7 +310,7 @@ function triggerJumpscare(entity) {
 }
 
 /**
- * 扉が完全に閉まりきった瞬間の記録・ガラス激突／見守り余韻の決定
+ * 扉が完全に閉まりきった瞬間の記録・ガラス激突／見守り余韻の最低待機時間決定
  */
 function onDoorFullyClosed() {
     const sc = worldState.currentScenario;
@@ -290,7 +333,6 @@ function onDoorFullyClosed() {
     const entities = sc.entities;
     let alreadyHit = false;
     let hasApproaching = false;
-    let minApproachingDepth = 99;
 
     for (let i = 0; i < entities.length; i++) {
         const ent = entities[i];
@@ -302,9 +344,6 @@ function onDoorFullyClosed() {
             ent.depth < TIMING.POST_CLOSE_APPROACH_DEPTH
         ) {
             hasApproaching = true;
-            if (ent.depth < minApproachingDepth) {
-                minApproachingDepth = ent.depth;
-            }
         }
     }
 
@@ -314,25 +353,74 @@ function onDoorFullyClosed() {
     if (alreadyHit) {
         worldState.postCloseDuration = TIMING.POST_CLOSE_ALREADY_HIT_SEC;
     } else if (hasApproaching) {
-        const computed = minApproachingDepth * 2.1 + 0.55;
-        worldState.postCloseDuration = clamp(
-            computed,
-            TIMING.POST_CLOSE_MIN_SEC,
-            TIMING.POST_CLOSE_MAX_SEC
-        );
+        // 接近中の相手がいる場合はハイブリッド判定（到達後 0.70s 観察余韻／ハード上限 1.95s）
+        worldState.postCloseDuration = TIMING.POST_CLOSE_MIN_SEC;
     } else {
         worldState.postCloseDuration = TIMING.POST_CLOSE_DEFAULT_SEC;
     }
 }
 
 /**
+ * POST_CLOSE の終了条件をハイブリッド判定する（GCゼロ・到達前発車＆無限待機を完全防止）
+ * - ハード上限(1.95s)到達時は無条件に終了
+ * - 接近中(depth < 0.62)の個体が残っている間は到達を待機
+ * - 全接近個体が到達済みなら、最終到達個体の観察余韻(0.70s)と最低待機時間(postCloseDuration)の両方を満たした時点で終了
+ * @param {object|null} sc
+ * @returns {boolean}
+ */
+function shouldFinishPostClose(sc) {
+    if (worldState.stateTimer >= TIMING.POST_CLOSE_HARD_MAX_SEC) {
+        return true;
+    }
+    if (!sc || !sc.entities) {
+        return worldState.stateTimer >= worldState.postCloseDuration;
+    }
+
+    const entities = sc.entities;
+    let hitCount = 0;
+    let minHitGlassTime = 99;
+    let approachingCount = 0;
+
+    for (let i = 0; i < entities.length; i++) {
+        const ent = entities[i];
+        if (ent.entered) continue;
+        if (ent.hitGlass) {
+            hitCount++;
+            if (ent.hitGlassTime < minHitGlassTime) {
+                minHitGlassTime = ent.hitGlassTime;
+            }
+        } else if (ent.spawned && ent.depth < TIMING.POST_CLOSE_APPROACH_DEPTH) {
+            approachingCount++;
+        }
+    }
+
+    if (approachingCount > 0) {
+        return false;
+    }
+    if (hitCount > 0) {
+        return (
+            minHitGlassTime >= TIMING.POST_CLOSE_AFTER_HIT_SEC &&
+            worldState.stateTimer >= worldState.postCloseDuration
+        );
+    }
+    return worldState.stateTimer >= worldState.postCloseDuration;
+}
+
+/**
  * 締め出された化け物・人間が強化ガラス窓へ到達した瞬間の演出処理
+ * - 左右窓(glassSide)と窓中央目標レーン(glassTargetLane)を確定保存し、描画・ヒビ・ステレオ定位の左右を完全一致させる
  * - bang：ガラスへ叩きつけ（重低音衝撃＋ヒビ＋画面シェイク）
  * - stare：叩かずにガラス前でピタッと止まり、静かにこちらを見守る（不協和気配音のみ）
  * @param {object} ent
+ * @param {object|null} sc
  */
-function onEntityHitGlass(ent) {
-    const pan = calcPanFromLane(ent.lane);
+function onEntityHitGlass(ent, sc) {
+    const side = resolveGlassSide(ent, sc);
+    const absTargetLane = (ent.kind === ENTITY_KIND.TALL) ? 0.39 : 0.33;
+    ent.glassSide = side;
+    ent.glassTargetLane = (side === 'left') ? -absTargetLane : absTargetLane;
+
+    const pan = calcPanFromLane(ent.glassTargetLane);
     const isStare = ent.isMonster && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
 
     if (isStare) {
@@ -346,7 +434,6 @@ function onEntityHitGlass(ent) {
 
     audioEngine.playGlassImpact(ent.isMonster, 0, pan);
 
-    const side = ent.lane < 0 ? 'left' : 'right';
     let baseOffsetY = 0.44;
     if (ent.kind === ENTITY_KIND.CEILING) {
         baseOffsetY = 0.24;
@@ -535,9 +622,12 @@ function updateEntities(sc, dt) {
         const ent = entities[i];
         if (ent.entered) continue;
 
-        // すでにガラス窓前へ到達済みの演出更新（bang vs stare 分岐）
+        // すでにガラス窓前へ到達済みの演出更新（横ワープ防止の滑らか窓中央補間＋bang/stare分岐）
         if (ent.hitGlass) {
             ent.hitGlassTime += dt;
+            if (ent.glassSide) {
+                ent.lane += (ent.glassTargetLane - ent.lane) * Math.min(1, dt * 14);
+            }
             if (ent.isMonster && ent.glassBehavior === GLASS_BEHAVIOR.STARE) {
                 // 静かに見守る化け物：叩かずに窓の外でピタッと静止
                 continue;
@@ -594,9 +684,9 @@ function updateEntities(sc, dt) {
             }
         }
 
-        // 顔が裂ける化け物（splitShadow）の接近に応じた縦裂け進行度
+        // 顔が裂ける化け物（splitShadow）の接近に応じた縦裂け進行度（開始深度 0.82 同期）
         if (ent.kind === ENTITY_KIND.SPLIT_SHADOW) {
-            ent.splitAmount = clamp((0.76 - ent.depth) / 0.42, 0, 1);
+            ent.splitAmount = clamp((0.82 - ent.depth) / 0.44, 0, 1);
         }
 
         if (ent.glitchTimer > 0) {
@@ -612,11 +702,17 @@ function updateEntities(sc, dt) {
                 // カクカクと不気味な歩調
                 speedMult = ((((worldState.openElapsed * 12) | 0) % 3) === 0) ? 0.55 : 1.22;
             }
-            // 扉を閉めた直後、すぐ外にいる相手(depth < 0.55)は確実にガラスへ到達するよう勢いよく突進
+            let effectiveSpeed = ent.speed * speedMult;
+            // 扉を閉めた直後、すぐ外にいる相手(depth < 0.62)は確実にガラス前へ到達させる
             if (worldState.state === GAME_STATE.POST_CLOSE && ent.depth < TIMING.POST_CLOSE_APPROACH_DEPTH) {
-                speedMult *= 1.65;
+                const isStareMonster = ent.isMonster && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
+                if (isStareMonster) {
+                    effectiveSpeed = Math.max(0.36, effectiveSpeed * 1.45);
+                } else {
+                    effectiveSpeed *= 1.85;
+                }
             }
-            ent.depth -= ent.speed * speedMult * dt;
+            ent.depth -= effectiveSpeed * dt;
             const phaseRate = (ent.kind === ENTITY_KIND.CRAWLER || ent.kind === ENTITY_KIND.CEILING) ? 14 : 8.5;
             ent.phase += dt * phaseRate;
         }
@@ -690,7 +786,7 @@ function updateEntities(sc, dt) {
                 } else if (ent.kind === ENTITY_KIND.SPLIT_SHADOW) {
                     ent.splitAmount = 1.0;
                 }
-                onEntityHitGlass(ent);
+                onEntityHitGlass(ent, sc);
             }
         }
     }
@@ -819,7 +915,7 @@ export function stepSimulation(dtSec = TIMING.FIXED_DT_SEC) {
         }
     } else if (worldState.state === GAME_STATE.POST_CLOSE) {
         worldState.stateTimer += dt;
-        if (worldState.stateTimer >= worldState.postCloseDuration) {
+        if (shouldFinishPostClose(worldState.currentScenario)) {
             beginMovingToNextFloor();
             return;
         }

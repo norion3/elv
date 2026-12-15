@@ -1,11 +1,14 @@
 /**
  * constants.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 1)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 1)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスター MODULE_VER を '2' へ更新
- *   - [v2.0] 新化け物3種(hatWoman / spiralMimic / splitShadow)を ENTITY_KIND・MONSTER_LABELS・MONSTER_TIPS へ追加し、6系統の敗因ヒントを整備
- *   - [v2.0] ガラス閉鎖時挙動(GLASS_BEHAVIOR / MONSTER_GLASS_BEHAVIOR：bang vs stare)、6系統襲撃演出(JUMPSCARE_STYLE / MONSTER_JUMPSCARE_STYLE)、4本蛍光灯パターン(LAMP_PATTERN / LAMP_DEPTHS)を追加
- *   - [v2.0] 6系統ジャンプスケア演出に合わせて TIMING.JUMPSCARE_SEC を 1.30 へ更新
+ *   - [v3.0] キャッシュバージョン MODULE_VER を '3' へ更新
+ *   - [v3.0] 実機動画フィードバック対応として TIMING.POST_CLOSE_APPROACH_DEPTH を 0.62 へ引き上げ、ガラス到達後の観察余韻 TIMING.POST_CLOSE_AFTER_HIT_SEC(0.70) およびハード上限 TIMING.POST_CLOSE_HARD_MAX_SEC(1.95) を追加
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 1)
+ *            - 全モジュール統一キャッシュバスター MODULE_VER を '2' へ更新
+ *            - 新化け物3種(hatWoman / spiralMimic / splitShadow)を ENTITY_KIND・MONSTER_LABELS・MONSTER_TIPS へ追加し、6系統の敗因ヒントを整備
+ *            - ガラス閉鎖時挙動(GLASS_BEHAVIOR / MONSTER_GLASS_BEHAVIOR：bang vs stare)、6系統襲撃演出(JUMPSCARE_STYLE / MONSTER_JUMPSCARE_STYLE)、4本蛍光灯パターン(LAMP_PATTERN / LAMP_DEPTHS)を追加
+ *            - 6系統ジャンプスケア演出に合わせて TIMING.JUMPSCARE_SEC を 1.30 へ更新
  *   - [v1.0] (Initial Modular Architecture - Phase 1)
  *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 1共通定数モジュールを新規作成
  *            - 公開ベースURL(https://norion3.github.io/elv/)、60Hz固定刻み・12.0ms描画上限・6枚部屋ドア定義を実装
@@ -18,7 +21,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '2';
+export const MODULE_VER = '3';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -45,7 +48,9 @@ export const TIMING = Object.freeze({
     POST_CLOSE_ALREADY_HIT_SEC: 0.95,
     POST_CLOSE_MIN_SEC: 0.85,
     POST_CLOSE_MAX_SEC: 1.45,
-    POST_CLOSE_APPROACH_DEPTH: 0.55,
+    POST_CLOSE_APPROACH_DEPTH: 0.62,
+    POST_CLOSE_AFTER_HIT_SEC: 0.70,
+    POST_CLOSE_HARD_MAX_SEC: 1.95,
 
     ENTITY_ENTRY_DEPTH: 0.055,
     ENTITY_GLASS_DEPTH: 0.045,

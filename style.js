@@ -1,8 +1,11 @@
 /**
  * style.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 9)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 8)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新（v1.1の開始画面1行レイアウトはそのまま維持）
+ *   - [v3.0] constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *   - [v3.0] style 要素の data-ver 属性を URL クエリ内の v パラメータ優先取得(フォールバック: MODULE_VER)へ改善（CSS本体は無変更）
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 9)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新（v1.1の開始画面1行レイアウトはそのまま維持）
  *   - [v1.1] (Start Screen Single-Line Layout Optimization - Phase 1)
  *            - 開始画面ルール文を全iPhone機種(SE〜Pro Max)で1行収容できるよう、.elv-overlay 左右余白(14px)・.elv-card 最大幅(344px)＆左右余白(16px)・.elv-rule-list 左右余白(13px)＆フォントサイズ(clamp(12px, 3.4vw, 13px))・.elv-rule-item 縦中央揃え＆間隔(8px)・.elv-rule-dot サイズ(7px)を最適化
  *   - [v1.0] (Initial Modular Architecture - Phase 8)
@@ -15,7 +18,10 @@
  * 責務：アプリ全体のCSSルールを同期的にDOMへ1回だけ注入する（重複注入防止・外部CDN非依存）
  */
 
-import { MODULE_VER } from './constants.js?v=2';
+const _url = new URL(import.meta.url);
+const _Q = _url.search;
+const { MODULE_VER } = await import(`./constants.js${_Q}`);
+const STYLE_VER = _url.searchParams.get('v') || MODULE_VER;
 
 const STYLE_ELEMENT_ID = 'elv-master-style';
 
@@ -833,7 +839,7 @@ export function injectStyles() {
 
     const styleEl = document.createElement('style');
     styleEl.id = STYLE_ELEMENT_ID;
-    styleEl.setAttribute('data-ver', MODULE_VER);
+    styleEl.setAttribute('data-ver', STYLE_VER);
     styleEl.textContent = MASTER_CSS;
 
     const head = document.head || document.getElementsByTagName('head')[0] || document.documentElement;

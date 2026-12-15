@@ -1,11 +1,16 @@
 /**
  * monsters.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 5)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 5)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
- *   - [v2.0] 新化け物3種(drawHatWoman: 白い帽子の化け物 / drawSpiralMimic: 顔が渦の化け物 / drawSplitShadow: 顔が裂ける化け物)を実装し MONSTER_RENDERERS へ登録
- *   - [v2.0] ガラス閉鎖時の静かな見守り(GLASS_BEHAVIOR.STARE)に対応し、drawEntity の震え抑止および tall / ghost / ceiling / hatWoman / splitShadow の静止凝視ポーズを実装
- *   - [v2.0] drawJumpscare を6系統固有演出(BITE / BLACKOUT_PEEK / RED_HAIR / SPIRAL_VOID / PALE_SMILE / SPLIT_STATIC)へ拡張（ctx.shadowBlur完全不使用・try-finally保護・GCゼロ）
+ *   - [v3.0] constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *   - [v3.0] drawTallMonster のガラス前ポーズで首を窓の中央方向へ傾ける(左窓:+0.55rad / 右窓:-0.55rad)よう補正し、顔が金属枠裏へ隠れる幾何バグを解消
+ *   - [v3.0] drawCrawler のガラス時 y 座標引き上げを 0.22 → 0.30*unit へ強化し、drawCeilingMonster のガラス時 ceilY を窓上枠に接地する 0.145*viewHeight へ補正
+ *   - [v3.0] drawHatWoman のツバ下白い歯笑顔の視認性強化、drawSpiralMimic の渦周囲暗影コントラスト強化、drawSplitShadow の縦裂け開始深度 0.76 → 0.82 調整を実施
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 5)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
+ *            - 新化け物3種(drawHatWoman: 白い帽子の化け物 / drawSpiralMimic: 顔が渦の化け物 / drawSplitShadow: 顔が裂ける化け物)を実装し MONSTER_RENDERERS へ登録
+ *            - ガラス閉鎖時の静かな見守り(GLASS_BEHAVIOR.STARE)に対応し、drawEntity の震え抑止および tall / ghost / ceiling / hatWoman / splitShadow の静止凝視ポーズを実装
+ *            - drawJumpscare を6系統固有演出(BITE / BLACKOUT_PEEK / RED_HAIR / SPIRAL_VOID / PALE_SMILE / SPLIT_STATIC)へ拡張（ctx.shadowBlur完全不使用・try-finally保護・GCゼロ）
  *   - [v1.0] (Initial Modular Architecture - Phase 5)
  *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 2化け物・人間描画カタログを新規作成
  *            - ctx.shadowBlurを完全撤廃し、軽量な同心円半透明グロー描画(drawGlowCircle/drawGlowEllipse)へ置換
@@ -16,14 +21,15 @@
  *       ※化け物の見た目改善・新種追加は本ファイルのレジストリを中心に完結可能
  */
 
-import {
+const _Q = new URL(import.meta.url).search;
+const {
     ENTITY_KIND,
     GLASS_BEHAVIOR,
     JUMPSCARE_STYLE,
     MONSTER_JUMPSCARE_STYLE,
     clamp,
     shadeHexColor
-} from './constants.js?v=2';
+} = await import(`./constants.js${_Q}`);
 
 /**
  * ============================================================================
@@ -345,7 +351,7 @@ export function drawCrawler(ctx, p, ent, vis, viewHeight) {
     if (!Number.isFinite(unit) || unit <= 0.5) return;
 
     const x = p.x;
-    const y = ent.hitGlass ? p.y - unit * 0.22 : p.y;
+    const y = ent.hitGlass ? p.y - unit * 0.30 : p.y;
     const wiggle = Math.sin(ent.phase) * unit * 0.08;
 
     ctx.globalAlpha = Math.min(1, vis + 0.15);
@@ -409,7 +415,7 @@ export function drawCrawler(ctx, p, ent, vis, viewHeight) {
 }
 
 /**
- * 化け物2：背の高い化け物（天井に届きそうな長身と90度以上折れた首／ガラス前では静かに見守る）
+ * 化け物2：背の高い化け物（天井に届きそうな長身と90度以上折れた首／ガラス前では窓の中央へ首を傾けて静かに見守る）
  * @param {CanvasRenderingContext2D} ctx
  * @param {{x:number, y:number, scale:number}} p
  * @param {object} ent
@@ -475,13 +481,19 @@ export function drawTallMonster(ctx, p, ent, vis, viewHeight) {
     }
     ctx.stroke();
 
-    // 不自然に真横へ折れ曲がった長い首と青白い面長の顔
+    // 不自然に折れ曲がった長い首と青白い面長の顔（ガラス前では窓の中央側へ傾けて顔が隠れないようにする）
     const headR = unit * 0.088;
     ctx.save();
     try {
         ctx.translate(x + sway, shoulderY);
-        const stareTilt = isStareStop ? Math.min(0.18, ent.hitGlassTime * 0.22) : 0;
-        ctx.rotate(1.15 + stareTilt);
+        if (ent.hitGlass) {
+            const isRightGlass = ent.glassSide ? (ent.glassSide === 'right') : (ent.lane >= 0);
+            const innerSign = isRightGlass ? -1 : 1;
+            const stareTilt = isStareStop ? Math.min(0.10, ent.hitGlassTime * 0.14) * innerSign : 0;
+            ctx.rotate(innerSign * 0.55 + stareTilt);
+        } else {
+            ctx.rotate(1.15);
+        }
 
         ctx.strokeStyle = '#15171c';
         ctx.lineWidth = Math.max(2, unit * 0.04);
@@ -609,7 +621,7 @@ export function drawRedGhost(ctx, p, ent, vis, viewHeight) {
 }
 
 /**
- * 化け物4：天井の化け物（天井に逆さまに張り付き、ガラス前では窓の上から静かに逆さ覗き込み）
+ * 化け物4：天井の化け物（天井に逆さまに張り付き、ガラス前では窓上枠に接地して静かに逆さ覗き込み）
  * @param {CanvasRenderingContext2D} ctx
  * @param {{x:number, y:number, scale:number}} p
  * @param {object} ent
@@ -622,7 +634,7 @@ export function drawCeilingMonster(ctx, p, ent, vis, viewHeight) {
 
     const isStareStop = ent.hitGlass && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
     const x = p.x;
-    const ceilY = ent.hitGlass ? viewHeight * 0.19 : p.y;
+    const ceilY = ent.hitGlass ? viewHeight * 0.145 : p.y;
     const creep = isStareStop ? 0 : Math.sin(ent.phase) * unit * 0.08;
 
     ctx.globalAlpha = Math.min(1, vis + 0.18);
@@ -786,17 +798,18 @@ export function drawHatWoman(ctx, p, ent, vis, viewHeight) {
         ctx.ellipse(0, hy - headR * 0.12, headR * 0.88, headR * 0.72, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // 暗闇の奥にうっすら浮かぶ、不気味に横に大きく裂けた白い歯の笑顔（暗闇でも視認可能）
-        ctx.fillStyle = '#180508';
+        // 暗闇の奥にくっきり浮かぶ、不気味に横に大きく裂けた白い歯の笑顔（視認性強化）
+        ctx.fillStyle = '#100306';
         ctx.beginPath();
-        ctx.ellipse(0, hy + headR * 0.44, headR * 0.56, headR * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, hy + headR * 0.44, headR * 0.64, headR * 0.27, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // 白く光る歯並び（drawGlowEllipse代わりに鮮明な白アーチ）
+        // 白く鮮明に浮かぶ歯並びアーチ（アイボリー白 #f8fafc・線幅＆サイズ強化）
         ctx.strokeStyle = '#f8fafc';
-        ctx.lineWidth = Math.max(1.5, headR * 0.16);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(2.0, headR * 0.22);
         ctx.beginPath();
-        ctx.arc(0, hy + headR * 0.28, headR * 0.48, 0.22, Math.PI - 0.22);
+        ctx.arc(0, hy + headR * 0.24, headR * 0.54, 0.20, Math.PI - 0.20);
         ctx.stroke();
 
         // つば広の白い帽子（クラウン＋極端に広いツバ＋黒いリボン）
@@ -925,22 +938,29 @@ export function drawSpiralMimic(ctx, p, ent, vis, viewHeight) {
         ctx.ellipse(0, hy, headR * 0.98, headR * 1.12, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // 顔中央の真っ黒な空洞ベース
+        // 渦周囲の暗い吸い込み縁取り（顔面が内側へ沈み込むコントラスト強化）
         const voidR = headR * (ent.hitGlass ? 0.96 : 0.84);
-        ctx.fillStyle = '#050508';
+        ctx.strokeStyle = 'rgba(10,12,18,0.78)';
+        ctx.lineWidth = Math.max(1.8, headR * 0.16);
+        ctx.beginPath();
+        ctx.arc(0, hy, voidR + Math.max(0.8, headR * 0.06), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 顔中央の真っ黒な空洞ベース
+        ctx.fillStyle = '#040407';
         ctx.beginPath();
         ctx.arc(0, hy, voidR, 0, Math.PI * 2);
         ctx.fill();
 
-        // 渦の淡い白縁リング（暗がりでも渦と一目で分かるコントラスト）
+        // 渦の鮮明な白縁リング（暗がりでも渦と一目で分かるコントラスト）
         const rot = ent.phase * 1.7;
-        ctx.strokeStyle = 'rgba(225,232,240,0.88)';
-        ctx.lineWidth = Math.max(1.2, headR * 0.13);
+        ctx.strokeStyle = 'rgba(240,246,252,0.94)';
+        ctx.lineWidth = Math.max(1.4, headR * 0.15);
         strokeSpiralPath(ctx, 0, hy, voidR * 0.95, rot, 3.2, 26);
 
         // 逆位相の暗い深淵渦
-        ctx.strokeStyle = 'rgba(130,140,160,0.48)';
-        ctx.lineWidth = Math.max(1, headR * 0.09);
+        ctx.strokeStyle = 'rgba(130,142,165,0.55)';
+        ctx.lineWidth = Math.max(1.1, headR * 0.10);
         strokeSpiralPath(ctx, 0, hy, voidR * 0.85, rot + Math.PI, 2.8, 22);
 
         // 渦の中心点
@@ -974,8 +994,8 @@ export function drawSplitShadow(ctx, p, ent, vis, viewHeight) {
     const floatY = Math.sin(ent.phase * 0.8) * unit * (isStareStop ? 0.01 : 0.025);
     const footY = p.y - unit * 0.03 + floatY;
 
-    // 接近度に応じた縦裂け度合い（simulation.jsのent.splitAmount優先＋深度フォールバック）
-    const depthSplit = clamp((0.76 - ent.depth) / 0.42, 0, 1);
+    // 接近度に応じた縦裂け度合い（開始深度 0.82・simulation.jsのent.splitAmount優先＋深度フォールバック）
+    const depthSplit = clamp((0.82 - ent.depth) / 0.44, 0, 1);
     const split = ent.hitGlass
         ? 1.0
         : clamp(Math.max(Number.isFinite(ent.splitAmount) ? ent.splitAmount : 0, depthSplit), 0, 1);

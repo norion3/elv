@@ -1,12 +1,17 @@
 /**
  * scenarios.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 4)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 4)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
- *   - [v2.0] 新化け物3種(hatWoman / spiralMimic / splitShadow)をシナリオへ組み込み、全20停車階・合計15人生存者保証と1周での全8種登場を両立
- *   - [v2.0] 各停車階へ4本蛍光灯パターン(lampPattern：allOn / farOut / midDead / sequentialOut / passOut / singleFlicker)を追加
- *   - [v2.0] 誰も出ない部屋ドアが勝手に開閉するフェイントイベント(doorFeints)と、実出現ドアとの重複を物理排除する安全解決ヘルパー(buildSafeDoorFeints)を実装
- *   - [v2.0] 各エンティティへガラス挙動(glassBehavior：bang/stare)・静見守り音済みフラグ(stareSoundPlayed)・固有予兆音タイマー(cueTimer)・顔裂け進行度(splitAmount)を追加
+ *   - [v3.0] constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *   - [v3.0] 中盤#10(白い帽子の化け物)の delay を 1.55 → 1.30 へ調整し、人間乗車直後に即閉めしてもガラス前の静かな見守りへ確実に繋がるよう最適化
+ *   - [v3.0] 最終階(2F)の crawler 出現ドアを rightFar 固定とし、左窓 ghost(静見守り) vs 右窓 crawler(ヒビ激突) の左右窓分離を100%保証
+ *   - [v3.0] 全エンティティへガラス窓側(glassSide)・目標レーン(glassTargetLane)の事前プロパティ確保を追加
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 4)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
+ *            - 新化け物3種(hatWoman / spiralMimic / splitShadow)をシナリオへ組み込み、全20停車階・合計15人生存者保証と1周での全8種登場を両立
+ *            - 各停車階へ4本蛍光灯パターン(lampPattern：allOn / farOut / midDead / sequentialOut / passOut / singleFlicker)を追加
+ *            - 誰も出ない部屋ドアが勝手に開閉するフェイントイベント(doorFeints)と、実出現ドアとの重複を物理排除する安全解決ヘルパー(buildSafeDoorFeints)を実装
+ *            - 各エンティティへガラス挙動(glassBehavior：bang/stare)・静見守り音済みフラグ(stareSoundPlayed)・固有予兆音タイマー(cueTimer)・顔裂け進行度(splitAmount)を追加
  *   - [v1.0] (Initial Modular Architecture - Phase 4)
  *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 2シナリオモジュールを新規作成
  *            - 50階→1階の全20停車階・合計15人生存者保証のシナリオ生成ロジック(generateRunScenarios)を実装
@@ -16,7 +21,8 @@
  * 責務：停車フロア構成・生存者＆化け物の出現タイミング・速度・ドア割り当て・電灯パターン・ドアフェイント・一般人外見パターンの管理
  */
 
-import {
+const _Q = new URL(import.meta.url).search;
+const {
     ENTITY_KIND,
     GAME_CONFIG,
     GLASS_BEHAVIOR,
@@ -25,7 +31,7 @@ import {
     MONSTER_GLASS_BEHAVIOR,
     SIDE_DOOR_CONFIG,
     SIDE_DOOR_DRAW_ORDER
-} from './constants.js?v=2';
+} = await import(`./constants.js${_Q}`);
 
 /**
  * 一般人の外見・役職バリエーション（リプレイごとの視覚的変化用）
@@ -262,7 +268,7 @@ export function generateRunScenarios() {
             note: '横の部屋から出た人間と白い帽子の化け物',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: mid10HumanDoor, delay: 0.7, speed: 0.23 },
-                { kind: ENTITY_KIND.HAT_WOMAN, source: 'far', delay: 1.55, speed: 0.19, lane: 0.0 }
+                { kind: ENTITY_KIND.HAT_WOMAN, source: 'far', delay: 1.30, speed: 0.19, lane: 0.0 }
             ],
             doorFeints: [
                 { door: OPPOSITE_DOOR_MAP[mid10HumanDoor], startTime: 0.35, holdSec: 0.28, peakOpen: 0.48, slam: true }
@@ -382,8 +388,8 @@ export function generateRunScenarios() {
         }
     ];
 
-    // 20: 最終階（2F）固定 — 最後の人間と2体の迫る化け物（通過消灯＋別ドアフェイント）
-    const finalCrawlerDoor = pickRandom(['leftFar', 'rightFar']);
+    // 20: 最終階（2F）固定 — 最後の人間と2体の迫る化け物（左窓ghost／右窓crawlerを100%分離）
+    const finalCrawlerDoor = 'rightFar';
     const finalStage = {
         lightMode: LIGHT_MODE.RED_EMERGENCY,
         lampPattern: LAMP_PATTERN.PASS_OUT,
@@ -445,6 +451,8 @@ export function generateRunScenarios() {
                 depth: startDepth,
                 lane: startLane,
                 targetLane,
+                glassSide: '',
+                glassTargetLane: 0,
                 speed: Number.isFinite(sp.speed) ? sp.speed : 0.22,
                 style,
                 revealDepth: Number.isFinite(sp.revealDepth) ? sp.revealDepth : 0.52,

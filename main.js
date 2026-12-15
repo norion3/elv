@@ -1,8 +1,11 @@
 /**
  * main.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 11)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 11)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js / simulation.js / render_scene.js / style.js / dom_ui.js / input.js の参照を ?v=2 へ統一更新
+ *   - [v3.0] キャッシュバスター1箇所一元管理司令塔(APP_VER = '3')を導入し、全子モジュールへのクエリ自動伝播(_Q)および Promise.all 並列ロードを実装（次回 v4.0 以降は APP_VER の1行変更のみで全モジュールのキャッシュ統一が完了）
+ *   - [v3.0] gravity_loader.html / index.html の再読み込みボタン経由で付与されるタイムスタンプ(t= または 12桁以上の v=)を自動検知し、全子モジュールへ引き継ぐ安全キャッシュ回避ロジックを実装（ゲームループ・起動シーケンス本体は無変更）
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 11)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js / simulation.js / render_scene.js / style.js / dom_ui.js / input.js の参照を ?v=2 へ統一更新
  *   - [v1.0] (Initial Modular Architecture - Phase 11)
  *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 4統合エントリーポイントを新規作成
  *            - 同期DOMマウント順序(injectStyles → mountDOM → updateLayout → initInput → dismissBootSpinner)およびreadyState即時起動を実装
@@ -10,48 +13,61 @@
  *            - ゾンビAudioContext監視(checkAudioHealth)および画面離脱・復帰ライフサイクル(visibilitychange/pagehide/pageshow/blur/focus)を統合
  *            - visualViewport/resize/orientationchange追従、次フレームレイアウト再確定、および状態遷移時の入力安全リセットを実装
  *
- * 責務：アプリ全体の起動制御、メインゲームループ、ライフサイクル・レイアウト監視、および各モジュール間の結合
+ * 責務：アプリ全体の起動制御、キャッシュバスター一元配布、メインゲームループ、ライフサイクル・レイアウト監視、および各モジュール間の結合
  */
 
-import {
-    GAME_STATE,
-    TIMING
-} from './constants.js?v=2';
+/** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
+export const APP_VER = '3';
 
-import {
-    worldState,
-    resetWorldState,
-    requestRedraw
-} from './world_state.js?v=2';
+const _inParams = new URL(import.meta.url).searchParams;
+const _inV = _inParams.get('v') || '';
+const _inT = _inParams.get('t') || (/^\d{12,}$/.test(_inV) ? _inV : '');
+const _Q = _inT ? `?v=${APP_VER}&t=${encodeURIComponent(_inT)}` : `?v=${APP_VER}`;
 
-import { audioEngine } from './audio.js?v=2';
-
-import {
-    startNewRun,
-    requestCloseDoor,
-    stepSimulation
-} from './simulation.js?v=2';
-
-import { renderScene } from './render_scene.js?v=2';
-import { injectStyles } from './style.js?v=2';
-
-import {
-    uiRefs,
-    mountDOM,
-    dismissBootSpinner,
-    hideAllModals,
-    showStartModal,
-    syncHUD,
-    syncSoundButtonUI,
-    triggerSoundHintPulseOnce,
-    updateLayout,
-    resetUISession
-} from './dom_ui.js?v=2';
-
-import {
-    initInput,
-    resetInputState
-} from './input.js?v=2';
+const [
+    {
+        GAME_STATE,
+        TIMING
+    },
+    {
+        worldState,
+        resetWorldState,
+        requestRedraw
+    },
+    { audioEngine },
+    {
+        startNewRun,
+        requestCloseDoor,
+        stepSimulation
+    },
+    { renderScene },
+    { injectStyles },
+    {
+        uiRefs,
+        mountDOM,
+        dismissBootSpinner,
+        hideAllModals,
+        showStartModal,
+        syncHUD,
+        syncSoundButtonUI,
+        triggerSoundHintPulseOnce,
+        updateLayout,
+        resetUISession
+    },
+    {
+        initInput,
+        resetInputState
+    }
+] = await Promise.all([
+    import(`./constants.js${_Q}`),
+    import(`./world_state.js${_Q}`),
+    import(`./audio.js${_Q}`),
+    import(`./simulation.js${_Q}`),
+    import(`./render_scene.js${_Q}`),
+    import(`./style.js${_Q}`),
+    import(`./dom_ui.js${_Q}`),
+    import(`./input.js${_Q}`)
+]);
 
 /** 二重起動防止フラグ */
 let isBooted = false;

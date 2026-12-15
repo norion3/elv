@@ -1,8 +1,10 @@
 /**
  * input.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 10)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 10)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js の参照を ?v=2 へ更新
+ *   - [v3.0] constants.js / world_state.js / audio.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化（入力・安全タップ・音響復帰ロジックは無変更）
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 10)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js の参照を ?v=2 へ更新
  *   - [v1.0] (Initial Modular Architecture - Phase 10)
  *            - GRAVITYマスター設計書(v5.2.0)第6章・第7章準拠のTier 4操作工学モジュールを新規作成
  *            - iPhone不要機能マスク(gesture*・contextmenu・selectstart・300msダブルタップ抑止・バウンス抑止)を実装
@@ -13,9 +15,16 @@
  * 責務：iPhone WebView向け入力制御・誤操作マスク・安全タップ・音響復帰ジェスチャー捕捉・入力状態リセット
  */
 
-import { INPUT_CONFIG } from './constants.js?v=2';
-import { worldState } from './world_state.js?v=2';
-import { audioEngine } from './audio.js?v=2';
+const _Q = new URL(import.meta.url).search;
+const [
+    { INPUT_CONFIG },
+    { worldState },
+    { audioEngine }
+] = await Promise.all([
+    import(`./constants.js${_Q}`),
+    import(`./world_state.js${_Q}`),
+    import(`./audio.js${_Q}`)
+]);
 
 /** グローバルリスナー多重登録防止フラグ */
 let isGlobalInputBound = false;

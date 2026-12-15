@@ -1,8 +1,10 @@
 <!--
  * index.html
- * @version v2.0 (5-Axis Horror Expansion - Phase 12)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 12)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い MODULE_VER を '2' へ統一更新
+ *   - [v3.0] main.js(v3.0) のキャッシュバスター1箇所一元管理に合わせ、gravity_loader.html と同じ5分単位キャッシュバスター(Math.floor(Date.now() / 300000))および再読み込み時即時タイムスタンプ(Date.now())で ./main.js を動的ロードするよう統一（今後 index.html の手動バージョン書き換え不要化）
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 12)
+ *            - 全モジュール統一キャッシュバスターに伴い MODULE_VER を '2' へ統一更新
  *   - [v1.0] (Initial Modular Architecture - Phase 13)
  *            - GRAVITYマスター設計書(v5.2.0)第1章・第7章準拠のGitHub Pages単体確認用エントリHTMLを新規作成
  *            - iPhone専用viewport・白フラッシュ防止インラインCSS・WebKit完全マスク(input例外＆16pxズーム防止含む)を実装
@@ -154,10 +156,8 @@
         </div>
     </div>
 
-    <!-- 同一階層の main.js（物理フラット配置・先頭/禁止・全モジュール統一 ?v=2）を動的ロード -->
+    <!-- 同一階層の main.js（物理フラット配置・先頭/禁止・5分キャッシュバスター）を動的ロード -->
     <script type="module">
-        const MODULE_VER = '2';
-
         const spinnerWrap = document.getElementById('boot-spinner-wrap');
         const errorPanel = document.getElementById('boot-error');
         const retryBtn = document.getElementById('boot-retry-btn');
@@ -180,8 +180,8 @@
 
         /**
          * 同一階層の main.js を安全に動的importする
-         * - 通常起動：全モジュール統一の ?v=2 でロード
-         * - エラー再試行時：キャッシュ回避クエリを付与して再取得
+         * - 通常起動：5分(300,000ms)単位キャッシュバスター
+         * - エラー再試行時：即時タイムスタンプでキャッシュを確実に回避
          * @param {boolean} forceFresh
          */
         function loadApplication(forceFresh) {
@@ -189,9 +189,10 @@
             isLoading = true;
             setErrorVisible(false);
 
-            const entryUrl = forceFresh
-                ? `./main.js?v=${MODULE_VER}&t=${Date.now()}`
-                : `./main.js?v=${MODULE_VER}`;
+            const cacheBuster = forceFresh
+                ? String(Date.now())
+                : String(Math.floor(Date.now() / 300000));
+            const entryUrl = `./main.js?v=${cacheBuster}`;
 
             import(entryUrl)
                 .then(() => {

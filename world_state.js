@@ -1,11 +1,13 @@
 /**
  * world_state.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 2)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 2)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
- *   - [v2.0] 4本蛍光灯の個別制御状態(lampPattern / lampStates[4] / lampBurnedOut[4] / lampSeqFiredCount)を worldState へ追加（固定長配列インプレース更新）
- *   - [v2.0] フロア到着・リセット時の4本蛍光灯インプレース初期化関数 resetFloorLamps() および resetWorldState() での一元パージ対応を追加
- *   - [v2.0] 奥行きに応じた局所輝度を算出する sampleLampLightAtDepth(depth) を追加（最低視認下限0.22保証・NaN防護）
+ *   - [v3.0] constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化（ゲーム状態ロジックは無変更）
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 2)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
+ *            - 4本蛍光灯の個別制御状態(lampPattern / lampStates[4] / lampBurnedOut[4] / lampSeqFiredCount)を worldState へ追加（固定長配列インプレース更新）
+ *            - フロア到着・リセット時の4本蛍光灯インプレース初期化関数 resetFloorLamps() および resetWorldState() での一元パージ対応を追加
+ *            - 奥行きに応じた局所輝度を算出する sampleLampLightAtDepth(depth) を追加（最低視認下限0.22保証・NaN防護）
  *   - [v1.0] (Initial Modular Architecture - Phase 2)
  *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 1共有状態モジュールを新規作成
  *            - 仮想時計(simTimeMs)・セッション世代管理(sessionId)・開始待機ガード(isWaitingStart)を実装
@@ -15,7 +17,8 @@
  * 責務：全モジュールが参照する共有ゲーム状態の保持、仮想時計・セッション管理、GCゼロ化バッファ、および一元リセット処理
  */
 
-import {
+const _Q = new URL(import.meta.url).search;
+const {
     GAME_CONFIG,
     GAME_STATE,
     LAMP_DEPTHS,
@@ -24,7 +27,7 @@ import {
     TIMING,
     clamp,
     lerp
-} from './constants.js?v=2';
+} = await import(`./constants.js${_Q}`);
 
 /** ガラス衝撃エフェクトの事前確保プール上限（1フロア内での最大記録数） */
 const MAX_GLASS_IMPACTS = 12;

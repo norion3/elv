@@ -1,12 +1,15 @@
 /**
  * render_scene.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 7)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 7)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / monsters.js の参照を ?v=2 へ更新
- *   - [v2.0] LAMP_DEPTHS を constants.js 共通定数へ統合し、worldState.lampStates[4] による4本蛍光灯の個別点灯・消灯管描画を実装
- *   - [v2.0] 天井・床・左右壁の多段階グラデーションおよび左右6枚部屋ドアへ4本蛍光灯の局所明暗を反映（消灯区画のリアルな暗転）
- *   - [v2.0] drawEntities へ sampleLampLightAtDepth(ent.depth) を導入し、消灯区画から光の下へ浮かび上がる明暗通過表現（最低視認性保証付き）を実装
- *   - [v2.0] monsters.js(v2.0) の新化け物3種および6系統ゲームオーバー演出描画と連携
+ *   - [v3.0] constants.js / world_state.js / monsters.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *   - [v3.0] drawEntities におけるガラス窓張り付き時の旧来レーン強制クランプ(±0.14〜±0.26)を撤廃し、simulation.js(v3.0) で確定・滑らか補間された ent.lane(通常±0.33 / tall±0.39)をそのまま投影描画することでガラス窓での半分見切れを完全解消
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 7)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / monsters.js の参照を ?v=2 へ更新
+ *            - LAMP_DEPTHS を constants.js 共通定数へ統合し、worldState.lampStates[4] による4本蛍光灯の個別点灯・消灯管描画を実装
+ *            - 天井・床・左右壁の多段階グラデーションおよび左右6枚部屋ドアへ4本蛍光灯の局所明暗を反映（消灯区画のリアルな暗転）
+ *            - drawEntities へ sampleLampLightAtDepth(ent.depth) を導入し、消灯区画から光の下へ浮かび上がる明暗通過表現（最低視認性保証付き）を実装
+ *            - monsters.js(v2.0) の新化け物3種および6系統ゲームオーバー演出描画と連携
  *   - [v1.0] (Initial Modular Architecture - Phase 7)
  *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 4 Canvas 2Dメインレンダラーを新規作成
  *            - 透視廊下・左右6枚部屋ドア・降下シャフト・1階脱出ロビー・強化ガラス窓付き扉＆ヒビ演出を実装
@@ -16,28 +19,33 @@
  * 責務：worldStateおよびmonsters.jsを用いたCanvas 2Dシーン全体の高効率・安全描画
  */
 
-import {
-    ENTITY_KIND,
-    GAME_STATE,
-    LAMP_DEPTHS,
-    LIGHT_MODE,
-    SIDE_DOOR_CONFIG,
-    SIDE_DOOR_DRAW_ORDER,
-    clamp,
-    lerp
-} from './constants.js?v=2';
-
-import {
-    worldState,
-    workBuffers,
-    clearVisibleEntitiesBuffer,
-    sampleLampLightAtDepth
-} from './world_state.js?v=2';
-
-import {
-    drawEntity,
-    drawJumpscare
-} from './monsters.js?v=2';
+const _Q = new URL(import.meta.url).search;
+const [
+    {
+        ENTITY_KIND,
+        GAME_STATE,
+        LAMP_DEPTHS,
+        LIGHT_MODE,
+        SIDE_DOOR_CONFIG,
+        SIDE_DOOR_DRAW_ORDER,
+        clamp,
+        lerp
+    },
+    {
+        worldState,
+        workBuffers,
+        clearVisibleEntitiesBuffer,
+        sampleLampLightAtDepth
+    },
+    {
+        drawEntity,
+        drawJumpscare
+    }
+] = await Promise.all([
+    import(`./constants.js${_Q}`),
+    import(`./world_state.js${_Q}`),
+    import(`./monsters.js${_Q}`)
+]);
 
 /** システム等幅フォントファミリー（外部CDNフォント非依存） */
 const MONO_FONT_FAMILY = 'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace';
@@ -573,10 +581,8 @@ function drawEntities(ctx, w, h, sc) {
     try {
         for (let i = 0; i < buf.length; i++) {
             const ent = buf[i];
-            // ガラス窓張り付き時は窓の中央寄りに顔が映るように微調整
-            const drawLane = ent.hitGlass
-                ? (ent.lane < 0 ? clamp(ent.lane, -0.26, -0.14) : clamp(ent.lane, 0.14, 0.26))
-                : ent.lane;
+            // ガラス窓張り付き時も simulation.js(v3.0) で確定・滑らか補間された ent.lane(通常±0.33 / tall±0.39) をそのまま投影
+            const drawLane = ent.lane;
 
             const anchor = (ent.kind === ENTITY_KIND.CEILING) ? -1 : 1;
             const p = projectToBuffer(w, h, drawLane, anchor, ent.depth);

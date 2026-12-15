@@ -1,12 +1,17 @@
 /**
  * audio.js
- * @version v2.0 (5-Axis Horror Expansion - Phase 3)
+ * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 3)
  * @changes
- *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新し、JUMPSCARE_STYLE を参照
- *   - [v2.0] 左右ステレオ定位ヘルパー(_createPanBus：StereoPannerNode非対応時の自動バイパス付き)を追加し、足音・ドア開閉音・ガラス音・固有予兆音をステレオ対応化
- *   - [v2.0] 停車中フロアの蛍光灯環境ハムループ(startLampHum / setLampHumLevel / stopLampHum)を追加し、stopAllLoops()・離脱復帰ハード初期化へ統合
- *   - [v2.0] 球切れ破裂音(playLampBurnout)、部屋ドア閉鎖衝撃音(playDoorSlam)、白い帽子固有音(playPopopo)、空間歪み低音(playVoidDrone)、静かな見守り音(playGlassStare)を追加
- *   - [v2.0] playJumpscare(delaySec, style) を6系統(BITE / BLACKOUT_PEEK / RED_HAIR / SPIRAL_VOID / PALE_SMILE / SPLIT_STATIC)の専用サウンドへ拡張
+ *   - [v3.0] constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *   - [v3.0] 実機動画フィードバック対応として lampHum を正弦波バラスト音(sine 100Hz + triangle 200Hz / lowpass 220Hz / maxGain 0.014)へ調整しブザー感を解消
+ *   - [v3.0] sideDoorCreak(filterQ: 3.8 / gain: 0.13)および doorSlam(bodyGain: 0.34 / frameNoiseGain: 0.28 / ダッキング免除)の明瞭さを強化
+ *   - [v3.0] popopo を遠距離下限0.11・filterHz: 480 / filterQ: 2.6 / maxGain: 0.28 の2連拍(0s / +0.26s)へ強化
+ *   - [v2.0] (5-Axis Horror Expansion - Phase 3)
+ *            - 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新し、JUMPSCARE_STYLE を参照
+ *            - 左右ステレオ定位ヘルパー(_createPanBus：StereoPannerNode非対応時の自動バイパス付き)を追加し、足音・ドア開閉音・ガラス音・固有予兆音をステレオ対応化
+ *            - 停車中フロアの蛍光灯環境ハムループ(startLampHum / setLampHumLevel / stopLampHum)を追加し、stopAllLoops()・離脱復帰ハード初期化へ統合
+ *            - 球切れ破裂音(playLampBurnout)、部屋ドア閉鎖衝撃音(playDoorSlam)、白い帽子固有音(playPopopo)、空間歪み低音(playVoidDrone)、静かな見守り音(playGlassStare)を追加
+ *            - playJumpscare(delaySec, style) を6系統(BITE / BLACKOUT_PEEK / RED_HAIR / SPIRAL_VOID / PALE_SMILE / SPLIT_STATIC)の専用サウンドへ拡張
  *   - [v1.0] (Initial Modular Architecture - Phase 3)
  *            - GRAVITYマスター設計書(v5.2.0)第6章準拠のWeb Audio API動的音響エンジンを新規作成
  *            - 音デフォルトOFF必須(AudioContext未生成起動)・停止中(suspended/interrupted)発音完全遮断を実装
@@ -17,12 +22,13 @@
  * 責務：全効果音・環境ループ音のリアルタイム波形合成、iPhone WebView音声復旧制御、聴覚保護・音色レシピ管理
  */
 
-import {
+const _Q = new URL(import.meta.url).search;
+const {
     AUDIO_CONFIG,
     ENTITY_KIND,
     JUMPSCARE_STYLE,
     clamp
-} from './constants.js?v=2';
+} = await import(`./constants.js${_Q}`);
 
 /**
  * ============================================================================
@@ -77,10 +83,10 @@ export const SOUND_RECIPES = Object.freeze({
 
     /** 停車中フロアの蛍光灯バラスト微弱環境ハム（点灯率に連動・全消灯時は無音化） */
     lampHum: Object.freeze({
-        baseHz: 120,
-        overHz: 240,
-        filterHz: 320,
-        maxGain: 0.028,
+        baseHz: 100,
+        overHz: 200,
+        filterHz: 220,
+        maxGain: 0.014,
         fadeInSec: 0.16,
         fadeOutSec: 0.12
     }),
@@ -162,8 +168,8 @@ export const SOUND_RECIPES = Object.freeze({
         midHz: 475,
         endHz: 285,
         filterHz: 620,
-        filterQ: 5.5,
-        gain: 0.075,
+        filterQ: 3.8,
+        gain: 0.13,
         dur: 0.30
     }),
 
@@ -171,22 +177,24 @@ export const SOUND_RECIPES = Object.freeze({
     doorSlam: Object.freeze({
         bodyStartHz: 160,
         bodyEndHz: 58,
-        bodyGain: 0.25,
+        bodyGain: 0.34,
         bodyDur: 0.14,
         frameNoiseHz: 720,
         frameNoiseQ: 1.8,
-        frameNoiseGain: 0.20,
+        frameNoiseGain: 0.28,
         frameNoiseDur: 0.095
     }),
 
-    /** 白い帽子の化け物（八尺系）の低くくぐもった断続音「ポ…ポ…」 */
+    /** 白い帽子の化け物（八尺系）の低くくぐもった2連断続音「ポ…ポ…」 */
     popopo: Object.freeze({
         startHz: 192,
         endHz: 166,
         overHz: 350,
-        filterHz: 420,
-        filterQ: 4.2,
-        maxGain: 0.19,
+        filterHz: 480,
+        filterQ: 2.6,
+        minGain: 0.11,
+        maxGain: 0.28,
+        pulseDelays: Object.freeze([0, 0.26]),
         dur: 0.17
     }),
 
@@ -1007,7 +1015,7 @@ class ElevatorAudioEngine {
     }
 
     /**
-     * 内部用：蛍光灯環境ハムループを立ち上げる
+     * 内部用：蛍光灯環境ハムループを立ち上げる（正弦波＋三角波の柔らかなバラスト音）
      * @param {number} level 0..1
      */
     _startLampHumDirect(level) {
@@ -1028,9 +1036,9 @@ class ElevatorAudioEngine {
             const filter = ctx.createBiquadFilter();
             const gain = ctx.createGain();
 
-            osc1.type = 'square';
+            osc1.type = 'sine';
             osc1.frequency.setValueAtTime(r.baseHz, t0);
-            osc2.type = 'sine';
+            osc2.type = 'triangle';
             osc2.frequency.setValueAtTime(r.overHz, t0);
 
             filter.type = 'lowpass';
@@ -1521,7 +1529,7 @@ class ElevatorAudioEngine {
     }
 
     /**
-     * 部屋ドアが勢いよくバタンと閉まる乾いた衝撃音（フェイント開閉用・ステレオ定位対応）
+     * 部屋ドアが勢いよくバタンと閉まる乾いた衝撃音（フェイント開閉用・ステレオ定位対応・ダッキング免除）
      * @param {number} [delaySec=0]
      * @param {number} [pan=0]
      */
@@ -1530,7 +1538,6 @@ class ElevatorAudioEngine {
         if (!ctx || !this._sfxBus || !this._noiseBuffer) return;
         const r = SOUND_RECIPES.doorSlam;
         const t0 = ctx.currentTime + Math.max(0, delaySec);
-        const sideFactor = this._getSideGainFactor(t0);
 
         try {
             const { dest, panner } = this._createPanBus(ctx, pan);
@@ -1540,7 +1547,7 @@ class ElevatorAudioEngine {
             bodyOsc.type = 'triangle';
             bodyOsc.frequency.setValueAtTime(r.bodyStartHz, t0);
             bodyOsc.frequency.exponentialRampToValueAtTime(r.bodyEndHz, t0 + r.bodyDur);
-            bodyGain.gain.setValueAtTime(safeExpVal(r.bodyGain * sideFactor), t0);
+            bodyGain.gain.setValueAtTime(safeExpVal(r.bodyGain), t0);
             bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.bodyDur);
             bodyOsc.connect(bodyGain);
             bodyGain.connect(dest);
@@ -1555,7 +1562,7 @@ class ElevatorAudioEngine {
             nFilter.frequency.setValueAtTime(r.frameNoiseHz, t0);
             nFilter.Q.value = r.frameNoiseQ;
             const nGain = ctx.createGain();
-            nGain.gain.setValueAtTime(safeExpVal(r.frameNoiseGain * sideFactor), t0);
+            nGain.gain.setValueAtTime(safeExpVal(r.frameNoiseGain), t0);
             nGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.frameNoiseDur);
             nSrc.connect(nFilter);
             nFilter.connect(nGain);
@@ -1567,7 +1574,7 @@ class ElevatorAudioEngine {
     }
 
     /**
-     * 白い帽子の化け物固有の低くくぐもった断続音「ポ…ポ…」（ステレオ定位対応）
+     * 白い帽子の化け物固有の低くくぐもった2連断続音「ポ…ポ…」（ステレオ定位対応）
      * @param {number} [proximity=0.5] 0..1
      * @param {number} [delaySec=0]
      * @param {number} [pan=0]
@@ -1576,52 +1583,59 @@ class ElevatorAudioEngine {
         const ctx = this._getPlayableAudio();
         if (!ctx || !this._sfxBus) return;
         const r = SOUND_RECIPES.popopo;
-        const t0 = ctx.currentTime + Math.max(0, delaySec);
+        const baseT = ctx.currentTime + Math.max(0, delaySec);
         const prox = clamp(proximity, 0.05, 1.0);
-        const sideFactor = this._getSideGainFactor(t0);
-        const peakGain = safeExpVal((0.04 + prox * (r.maxGain - 0.04)) * sideFactor);
+        const sideFactor = this._getSideGainFactor(baseT);
+        const basePeakGain = (r.minGain + prox * (r.maxGain - r.minGain)) * sideFactor;
+        const pitchJitter = 0.96 + Math.random() * 0.08;
 
         try {
-            const { dest, panner } = this._createPanBus(ctx, pan);
-            const osc = ctx.createOscillator();
-            const over = ctx.createOscillator();
-            const filter = ctx.createBiquadFilter();
-            const gain = ctx.createGain();
+            const delays = r.pulseDelays;
+            for (let i = 0; i < delays.length; i++) {
+                const t0 = baseT + delays[i];
+                const pulseGain = safeExpVal(basePeakGain * (i === 0 ? 1.0 : 0.88));
+                const pulsePitch = pitchJitter * (i === 0 ? 1.0 : 0.96);
 
-            const pitchJitter = 0.96 + Math.random() * 0.08;
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(r.startHz * pitchJitter, t0);
-            osc.frequency.exponentialRampToValueAtTime(r.endHz * pitchJitter, t0 + r.dur);
+                const { dest, panner } = this._createPanBus(ctx, pan);
+                const osc = ctx.createOscillator();
+                const over = ctx.createOscillator();
+                const filter = ctx.createBiquadFilter();
+                const gain = ctx.createGain();
 
-            over.type = 'sine';
-            over.frequency.setValueAtTime(r.overHz * pitchJitter, t0);
-            over.frequency.exponentialRampToValueAtTime(r.endHz * 1.9 * pitchJitter, t0 + r.dur);
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(r.startHz * pulsePitch, t0);
+                osc.frequency.exponentialRampToValueAtTime(r.endHz * pulsePitch, t0 + r.dur);
 
-            filter.type = 'bandpass';
-            filter.frequency.setValueAtTime(r.filterHz, t0);
-            filter.Q.value = r.filterQ;
+                over.type = 'sine';
+                over.frequency.setValueAtTime(r.overHz * pulsePitch, t0);
+                over.frequency.exponentialRampToValueAtTime(r.endHz * 1.9 * pulsePitch, t0 + r.dur);
 
-            gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
-            gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.028);
-            gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(r.filterHz, t0);
+                filter.Q.value = r.filterQ;
 
-            osc.connect(filter);
-            over.connect(filter);
-            filter.connect(gain);
-            gain.connect(dest);
+                gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+                gain.gain.linearRampToValueAtTime(pulseGain, t0 + 0.028);
+                gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
 
-            let cleaned = false;
-            const cleanup = () => {
-                if (cleaned) return;
-                cleaned = true;
-                safeDisconnectAll([osc, over, filter, gain, panner]);
-            };
-            osc.onended = cleanup;
+                osc.connect(filter);
+                over.connect(filter);
+                filter.connect(gain);
+                gain.connect(dest);
 
-            osc.start(t0);
-            over.start(t0);
-            osc.stop(t0 + r.dur + 0.025);
-            over.stop(t0 + r.dur + 0.025);
+                let cleaned = false;
+                const cleanup = () => {
+                    if (cleaned) return;
+                    cleaned = true;
+                    safeDisconnectAll([osc, over, filter, gain, panner]);
+                };
+                osc.onended = cleanup;
+
+                osc.start(t0);
+                over.start(t0);
+                osc.stop(t0 + r.dur + 0.025);
+                over.stop(t0 + r.dur + 0.025);
+            }
         } catch (_) {}
     }
 
