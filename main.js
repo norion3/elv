@@ -1,12 +1,14 @@
 /**
  * main.js
- * @version v1.0 (Initial Modular Architecture - Phase 11)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 11)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)準拠のTier 4統合エントリーポイントを新規作成
- *   - 同期DOMマウント順序(injectStyles → mountDOM → updateLayout → initInput → dismissBootSpinner)およびreadyState即時起動を実装
- *   - rAF単一保証のもとで60Hz基準固定タイムステップ(stepSimulation)＋120Hz端末向け60fps描画上限アキュムレータ(12.0ms閾値・renderScene)を実装
- *   - ゾンビAudioContext監視(checkAudioHealth)および画面離脱・復帰ライフサイクル(visibilitychange/pagehide/pageshow/blur/focus)を統合
- *   - visualViewport/resize/orientationchange追従、次フレームレイアウト再確定、および状態遷移時の入力安全リセットを実装
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js / simulation.js / render_scene.js / style.js / dom_ui.js / input.js の参照を ?v=2 へ統一更新
+ *   - [v1.0] (Initial Modular Architecture - Phase 11)
+ *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 4統合エントリーポイントを新規作成
+ *            - 同期DOMマウント順序(injectStyles → mountDOM → updateLayout → initInput → dismissBootSpinner)およびreadyState即時起動を実装
+ *            - rAF単一保証のもとで60Hz基準固定タイムステップ(stepSimulation)＋120Hz端末向け60fps描画上限アキュムレータ(12.0ms閾値・renderScene)を実装
+ *            - ゾンビAudioContext監視(checkAudioHealth)および画面離脱・復帰ライフサイクル(visibilitychange/pagehide/pageshow/blur/focus)を統合
+ *            - visualViewport/resize/orientationchange追従、次フレームレイアウト再確定、および状態遷移時の入力安全リセットを実装
  *
  * 責務：アプリ全体の起動制御、メインゲームループ、ライフサイクル・レイアウト監視、および各モジュール間の結合
  */
@@ -14,24 +16,24 @@
 import {
     GAME_STATE,
     TIMING
-} from './constants.js?v=1';
+} from './constants.js?v=2';
 
 import {
     worldState,
     resetWorldState,
     requestRedraw
-} from './world_state.js?v=1';
+} from './world_state.js?v=2';
 
-import { audioEngine } from './audio.js?v=1';
+import { audioEngine } from './audio.js?v=2';
 
 import {
     startNewRun,
     requestCloseDoor,
     stepSimulation
-} from './simulation.js?v=1';
+} from './simulation.js?v=2';
 
-import { renderScene } from './render_scene.js?v=1';
-import { injectStyles } from './style.js?v=1';
+import { renderScene } from './render_scene.js?v=2';
+import { injectStyles } from './style.js?v=2';
 
 import {
     uiRefs,
@@ -44,12 +46,12 @@ import {
     triggerSoundHintPulseOnce,
     updateLayout,
     resetUISession
-} from './dom_ui.js?v=1';
+} from './dom_ui.js?v=2';
 
 import {
     initInput,
     resetInputState
-} from './input.js?v=1';
+} from './input.js?v=2';
 
 /** 二重起動防止フラグ */
 let isBooted = false;

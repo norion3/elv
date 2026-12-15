@@ -1,11 +1,17 @@
 /**
  * render_scene.js
- * @version v1.0 (Initial Modular Architecture - Phase 7)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 7)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)準拠のTier 4 Canvas 2Dメインレンダラーを新規作成
- *   - 透視廊下・左右6枚部屋ドア・降下シャフト・1階脱出ロビー・強化ガラス窓付き扉＆ヒビ演出を実装
- *   - ctx.shadowBlur完全禁止、arcToベース角丸パス(旧iOS互換)、1px量子化フォントMapキャッシュを実装
- *   - workBuffersによる投影・Zソート再利用(GCゼロ＆強参照解放)、try-finally保護、静止省電力スキップを実装
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / monsters.js の参照を ?v=2 へ更新
+ *   - [v2.0] LAMP_DEPTHS を constants.js 共通定数へ統合し、worldState.lampStates[4] による4本蛍光灯の個別点灯・消灯管描画を実装
+ *   - [v2.0] 天井・床・左右壁の多段階グラデーションおよび左右6枚部屋ドアへ4本蛍光灯の局所明暗を反映（消灯区画のリアルな暗転）
+ *   - [v2.0] drawEntities へ sampleLampLightAtDepth(ent.depth) を導入し、消灯区画から光の下へ浮かび上がる明暗通過表現（最低視認性保証付き）を実装
+ *   - [v2.0] monsters.js(v2.0) の新化け物3種および6系統ゲームオーバー演出描画と連携
+ *   - [v1.0] (Initial Modular Architecture - Phase 7)
+ *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 4 Canvas 2Dメインレンダラーを新規作成
+ *            - 透視廊下・左右6枚部屋ドア・降下シャフト・1階脱出ロビー・強化ガラス窓付き扉＆ヒビ演出を実装
+ *            - ctx.shadowBlur完全禁止、arcToベース角丸パス(旧iOS互換)、1px量子化フォントMapキャッシュを実装
+ *            - workBuffersによる投影・Zソート再利用(GCゼロ＆強参照解放)、try-finally保護、静止省電力スキップを実装
  *
  * 責務：worldStateおよびmonsters.jsを用いたCanvas 2Dシーン全体の高効率・安全描画
  */
@@ -13,26 +19,25 @@
 import {
     ENTITY_KIND,
     GAME_STATE,
+    LAMP_DEPTHS,
     LIGHT_MODE,
     SIDE_DOOR_CONFIG,
     SIDE_DOOR_DRAW_ORDER,
     clamp,
     lerp
-} from './constants.js?v=1';
+} from './constants.js?v=2';
 
 import {
     worldState,
     workBuffers,
-    clearVisibleEntitiesBuffer
-} from './world_state.js?v=1';
+    clearVisibleEntitiesBuffer,
+    sampleLampLightAtDepth
+} from './world_state.js?v=2';
 
 import {
     drawEntity,
     drawJumpscare
-} from './monsters.js?v=1';
-
-/** 天井蛍光灯の奥行き配置定数（事前確保で毎フレーム配列生成をゼロ化） */
-const LAMP_DEPTHS = Object.freeze([0.18, 0.42, 0.66, 0.86]);
+} from './monsters.js?v=2';
 
 /** システム等幅フォントファミリー（外部CDNフォント非依存） */
 const MONO_FONT_FAMILY = 'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace';
@@ -185,7 +190,7 @@ function drawElevatorShaft(ctx, w, h) {
  * @param {number} t1
  * @param {number} t2
  * @param {number} openAmount
- * @param {number} li
+ * @param {number} li 局所輝度
  * @param {boolean} isRed
  * @param {string} roomNum
  */
@@ -286,7 +291,7 @@ function drawSideDoor(ctx, w, h, farEdgeX, farT, farB, side, t1, t2, openAmount,
 }
 
 /**
- * 1点透視の不気味なビル廊下を描画（奥まで続く左右6枚の部屋ドア付き）
+ * 1点透視の不気味なビル廊下を描画（左右6枚の部屋ドア＋4本蛍光灯の局所明暗反映）
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} w
  * @param {number} h
@@ -307,15 +312,32 @@ function drawHallway(ctx, w, h, sc) {
 
     const isRed = (sc.lightMode === LIGHT_MODE.RED_EMERGENCY);
     const li = clamp(worldState.lightIntensity, 0.08, 1.0);
+    const lamps = worldState.lampStates;
+
+    // 4区画（手前 l0 → 中手前 l1 → 中奥 l2 → 最奥 l3）の局所輝度
+    const l0 = clamp(lamps[0], 0.08, 1.0) * li;
+    const l1 = clamp(lamps[1], 0.08, 1.0) * li;
+    const l2 = clamp(lamps[2], 0.08, 1.0) * li;
+    const l3 = clamp(lamps[3], 0.08, 1.0) * li;
+    const lineLi = clamp((l0 + l1) * 0.5, 0.12, 1.0);
 
     // 1. 奥の暗闇
     ctx.fillStyle = '#040507';
     ctx.fillRect(0, 0, w, h);
 
-    // 2. 天井
+    // 2. 天井（4本蛍光灯の区画別明暗を多段階グラデーションへ反映）
     const ceilGrad = ctx.createLinearGradient(0, 0, 0, farT);
-    ceilGrad.addColorStop(0, isRed ? `rgba(55,14,14,${0.85 * li})` : `rgba(38,44,48,${0.95 * li})`);
-    ceilGrad.addColorStop(1, '#050608');
+    if (isRed) {
+        ceilGrad.addColorStop(0, `rgba(55,14,14,${0.88 * l0})`);
+        ceilGrad.addColorStop(0.38, `rgba(46,12,12,${0.84 * l1})`);
+        ceilGrad.addColorStop(0.72, `rgba(34,9,9,${0.80 * l2})`);
+        ceilGrad.addColorStop(1, `rgba(14,5,6,${0.65 + 0.3 * l3})`);
+    } else {
+        ceilGrad.addColorStop(0, `rgba(38,44,48,${0.96 * l0})`);
+        ceilGrad.addColorStop(0.38, `rgba(32,38,42,${0.92 * l1})`);
+        ceilGrad.addColorStop(0.72, `rgba(22,26,30,${0.88 * l2})`);
+        ceilGrad.addColorStop(1, '#050608');
+    }
     ctx.fillStyle = ceilGrad;
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -325,11 +347,19 @@ function drawHallway(ctx, w, h, sc) {
     ctx.closePath();
     ctx.fill();
 
-    // 3. 床
+    // 3. 床（4本蛍光灯の区画別明暗を多段階グラデーションへ反映）
     const floorGrad = ctx.createLinearGradient(0, h, 0, farB);
-    floorGrad.addColorStop(0, isRed ? `rgba(48,16,16,${0.9 * li})` : `rgba(45,48,50,${0.95 * li})`);
-    floorGrad.addColorStop(0.65, isRed ? `rgba(22,8,8,${0.85 * li})` : `rgba(20,23,26,${0.95 * li})`);
-    floorGrad.addColorStop(1, '#040507');
+    if (isRed) {
+        floorGrad.addColorStop(0, `rgba(48,16,16,${0.92 * l0})`);
+        floorGrad.addColorStop(0.38, `rgba(38,13,13,${0.88 * l1})`);
+        floorGrad.addColorStop(0.72, `rgba(22,8,8,${0.85 * l2})`);
+        floorGrad.addColorStop(1, '#040507');
+    } else {
+        floorGrad.addColorStop(0, `rgba(45,48,50,${0.96 * l0})`);
+        floorGrad.addColorStop(0.38, `rgba(34,37,40,${0.92 * l1})`);
+        floorGrad.addColorStop(0.72, `rgba(20,23,26,${0.90 * l2})`);
+        floorGrad.addColorStop(1, '#040507');
+    }
     ctx.fillStyle = floorGrad;
     ctx.beginPath();
     ctx.moveTo(0, h);
@@ -340,7 +370,7 @@ function drawHallway(ctx, w, h, sc) {
     ctx.fill();
 
     // 床のタイルライン（1パスにまとめてバッチ描画）
-    ctx.strokeStyle = isRed ? `rgba(120,30,30,${0.22 * li})` : `rgba(110,125,130,${0.18 * li})`;
+    ctx.strokeStyle = isRed ? `rgba(120,30,30,${0.22 * lineLi})` : `rgba(110,125,130,${0.18 * lineLi})`;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let i = 1; i <= 8; i++) {
@@ -355,10 +385,19 @@ function drawHallway(ctx, w, h, sc) {
     ctx.lineTo(vpX, h);
     ctx.stroke();
 
-    // 4. 左右の壁
+    // 4. 左右の壁（消えた電灯区画の壁だけが暗く沈む多段階グラデーション）
     const leftWallGrad = ctx.createLinearGradient(0, 0, farL, 0);
-    leftWallGrad.addColorStop(0, isRed ? `rgba(65,18,18,${0.95 * li})` : `rgba(56,62,64,${0.95 * li})`);
-    leftWallGrad.addColorStop(1, '#060709');
+    if (isRed) {
+        leftWallGrad.addColorStop(0, `rgba(65,18,18,${0.95 * l0})`);
+        leftWallGrad.addColorStop(0.38, `rgba(52,15,15,${0.92 * l1})`);
+        leftWallGrad.addColorStop(0.72, `rgba(36,11,11,${0.88 * l2})`);
+        leftWallGrad.addColorStop(1, '#060709');
+    } else {
+        leftWallGrad.addColorStop(0, `rgba(56,62,64,${0.95 * l0})`);
+        leftWallGrad.addColorStop(0.38, `rgba(44,50,52,${0.92 * l1})`);
+        leftWallGrad.addColorStop(0.72, `rgba(28,32,35,${0.88 * l2})`);
+        leftWallGrad.addColorStop(1, '#060709');
+    }
     ctx.fillStyle = leftWallGrad;
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -369,8 +408,17 @@ function drawHallway(ctx, w, h, sc) {
     ctx.fill();
 
     const rightWallGrad = ctx.createLinearGradient(w, 0, farR, 0);
-    rightWallGrad.addColorStop(0, isRed ? `rgba(65,18,18,${0.95 * li})` : `rgba(56,62,64,${0.95 * li})`);
-    rightWallGrad.addColorStop(1, '#060709');
+    if (isRed) {
+        rightWallGrad.addColorStop(0, `rgba(65,18,18,${0.95 * l0})`);
+        rightWallGrad.addColorStop(0.38, `rgba(52,15,15,${0.92 * l1})`);
+        rightWallGrad.addColorStop(0.72, `rgba(36,11,11,${0.88 * l2})`);
+        rightWallGrad.addColorStop(1, '#060709');
+    } else {
+        rightWallGrad.addColorStop(0, `rgba(56,62,64,${0.95 * l0})`);
+        rightWallGrad.addColorStop(0.38, `rgba(44,50,52,${0.92 * l1})`);
+        rightWallGrad.addColorStop(0.72, `rgba(28,32,35,${0.88 * l2})`);
+        rightWallGrad.addColorStop(1, '#060709');
+    }
     ctx.fillStyle = rightWallGrad;
     ctx.beginPath();
     ctx.moveTo(w, 0);
@@ -381,7 +429,7 @@ function drawHallway(ctx, w, h, sc) {
     ctx.fill();
 
     // 壁の腰板ライン
-    ctx.strokeStyle = isRed ? `rgba(140,35,35,${0.3 * li})` : `rgba(25,30,34,${0.65 * li})`;
+    ctx.strokeStyle = isRed ? `rgba(140,35,35,${0.3 * lineLi})` : `rgba(25,30,34,${0.65 * lineLi})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, h * 0.62);
@@ -390,43 +438,54 @@ function drawHallway(ctx, w, h, sc) {
     ctx.lineTo(farR, farT + farH * 0.62);
     ctx.stroke();
 
-    // 5. 左右6枚の部屋ドアを奥から順番に描画
+    // 5. 左右6枚の部屋ドアを奥から順番に描画（各ドア奥行きの局所輝度を反映）
     for (let i = 0; i < SIDE_DOOR_DRAW_ORDER.length; i++) {
         const key = SIDE_DOOR_DRAW_ORDER[i];
         const cfg = SIDE_DOOR_CONFIG[key];
         const farEdgeX = cfg.side === 'left' ? farL : farR;
         const openVal = sc.doorStates[key] || 0;
         const roomNum = sc.floor + cfg.roomSuffix;
-        drawSideDoor(ctx, w, h, farEdgeX, farT, farB, cfg.side, cfg.t1, cfg.t2, openVal, li, isRed, roomNum);
+        const doorLi = sampleLampLightAtDepth(cfg.spawnDepth);
+        drawSideDoor(ctx, w, h, farEdgeX, farT, farB, cfg.side, cfg.t1, cfg.t2, openVal, doorLi, isRed, roomNum);
     }
 
-    // 6. 天井の蛍光灯（4本を奥に向かって配置）
+    // 6. 天井の蛍光灯（4本個別制御：点灯管は発光＋グロー、消灯・球切れ管は暗い無点灯チューブを描画）
     for (let idx = 0; idx < LAMP_DEPTHS.length; idx++) {
         const d = LAMP_DEPTHS[idx];
         const p = projectToBuffer(w, h, 0, -1, d);
         const lw = Math.max(10, w * 0.14 * p.scale);
         const lh = Math.max(2.5, 7 * p.scale);
         const ly = farT * d + h * 0.04 * (1 - d);
-        const lampAlpha = li * (idx === 1 && sc.lightMode === LIGHT_MODE.FLICKER ? 0.45 : 0.95);
 
-        const glow = ctx.createRadialGradient(vpX, ly, 1, vpX, ly, lw * 1.4);
-        if (isRed) {
-            glow.addColorStop(0, `rgba(255,50,40,${0.42 * lampAlpha})`);
-            glow.addColorStop(1, 'rgba(255,0,0,0)');
+        const lampLevel = clamp(lamps[idx], 0, 1);
+        if (lampLevel > 0.05) {
+            const lampAlpha = li * lampLevel * (idx === 1 && sc.lightMode === LIGHT_MODE.FLICKER ? 0.65 : 0.95);
+
+            const glow = ctx.createRadialGradient(vpX, ly, 1, vpX, ly, lw * 1.4);
+            if (isRed) {
+                glow.addColorStop(0, `rgba(255,50,40,${0.42 * lampAlpha})`);
+                glow.addColorStop(1, 'rgba(255,0,0,0)');
+            } else {
+                glow.addColorStop(0, `rgba(205,240,235,${0.32 * lampAlpha})`);
+                glow.addColorStop(1, 'rgba(180,220,215,0)');
+            }
+            ctx.fillStyle = glow;
+            ctx.fillRect(vpX - lw * 1.5, ly - lw * 0.8, lw * 3, lw * 1.6);
+
+            ctx.fillStyle = isRed
+                ? `rgba(255,90,75,${lampAlpha})`
+                : `rgba(225,248,244,${lampAlpha})`;
+            ctx.fillRect(vpX - lw * 0.5, ly - lh * 0.5, lw, lh);
         } else {
-            glow.addColorStop(0, `rgba(205,240,235,${0.32 * lampAlpha})`);
-            glow.addColorStop(1, 'rgba(180,220,215,0)');
+            // 消灯・球切れした蛍光灯器具（暗い灰色チューブのみを薄く描画）
+            ctx.fillStyle = 'rgba(22,26,30,0.72)';
+            ctx.fillRect(vpX - lw * 0.5, ly - lh * 0.5, lw, lh);
+            ctx.fillStyle = 'rgba(54,60,68,0.28)';
+            ctx.fillRect(vpX - lw * 0.45, ly - lh * 0.25, lw * 0.9, Math.max(1, lh * 0.35));
         }
-        ctx.fillStyle = glow;
-        ctx.fillRect(vpX - lw * 1.5, ly - lw * 0.8, lw * 3, lw * 1.6);
-
-        ctx.fillStyle = isRed
-            ? `rgba(255,90,75,${lampAlpha})`
-            : `rgba(225,248,244,${lampAlpha})`;
-        ctx.fillRect(vpX - lw * 0.5, ly - lh * 0.5, lw, lh);
     }
 
-    // 7. 廊下の奥の小さな緑の非常口サイン
+    // 7. 廊下の奥の小さな緑の非常口サイン（奥が消灯していても非常灯としてうっすら光り続ける）
     const exitW = farW * 0.34;
     const exitH = farH * 0.12;
     ctx.fillStyle = `rgba(16,185,129,${0.22 + li * 0.45})`;
@@ -479,7 +538,7 @@ function drawFirstFloorExit(ctx, w, h) {
 }
 
 /**
- * 廊下にいる全エンティティを奥から手前（Zソート）で描画（事前確保バッファ再利用でGCゼロ）
+ * 廊下にいる全エンティティを奥から手前（Zソート）で描画（事前確保バッファ再利用・局所電灯輝度反映）
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} w
  * @param {number} h
@@ -511,8 +570,6 @@ function drawEntities(ctx, w, h, sc) {
         buf[j + 1] = cur;
     }
 
-    const li = Math.max(0.35, clamp(worldState.lightIntensity, 0, 1));
-
     try {
         for (let i = 0; i < buf.length; i++) {
             const ent = buf[i];
@@ -524,10 +581,14 @@ function drawEntities(ctx, w, h, sc) {
             const anchor = (ent.kind === ENTITY_KIND.CEILING) ? -1 : 1;
             const p = projectToBuffer(w, h, drawLane, anchor, ent.depth);
 
+            // 現在位置(depth)の4本蛍光灯局所輝度から明暗通過を算出（最低視認下限0.22保証）
+            const localLight = sampleLampLightAtDepth(ent.depth);
             const baseVis = ent.hitGlass
                 ? 0.95
-                : clamp((1.15 - ent.depth) * 1.15, 0.18, 1.0);
-            const visibility = baseVis * li;
+                : clamp((1.15 - ent.depth) * 1.15, 0.24, 1.0);
+            const visibility = ent.hitGlass
+                ? Math.max(0.58, baseVis * localLight)
+                : clamp(baseVis * localLight, 0.22, 1.0);
 
             drawEntity(ctx, p, ent, visibility, h);
         }
@@ -827,7 +888,7 @@ export function renderScene(ctx) {
         // 強化ガラス窓付きエレベーター左右ドア＆金属フレーム
         drawElevatorDoorsAndFrame(ctx, w, h);
 
-        // ジャンプスケア描画（最前面）
+        // ジャンプスケア描画（最前面・6系統対応）
         if (st === GAME_STATE.JUMPSCARE && worldState.jumpscareEntity) {
             drawJumpscare(ctx, w, h, worldState.jumpscareEntity, worldState.jumpscareTimer);
         }

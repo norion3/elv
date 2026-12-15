@@ -1,21 +1,29 @@
 /**
  * monsters.js
- * @version v1.0 (Initial Modular Architecture - Phase 5)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 5)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)準拠のTier 2化け物・人間描画カタログを新規作成
- *   - ctx.shadowBlurを完全撤廃し、軽量な同心円半透明グロー描画(drawGlowCircle/drawGlowEllipse)へ置換
- *   - 一般人・擬態(変貌前後)・四つん這い・首折れ長身・赤い服・天井張り付き・ジャンプスケアの全描画をレジストリ化
- *   - 各化け物のガラス窓張り付き専用ポーズとtry-finally/NaN防護を実装
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
+ *   - [v2.0] 新化け物3種(drawHatWoman: 白い帽子の化け物 / drawSpiralMimic: 顔が渦の化け物 / drawSplitShadow: 顔が裂ける化け物)を実装し MONSTER_RENDERERS へ登録
+ *   - [v2.0] ガラス閉鎖時の静かな見守り(GLASS_BEHAVIOR.STARE)に対応し、drawEntity の震え抑止および tall / ghost / ceiling / hatWoman / splitShadow の静止凝視ポーズを実装
+ *   - [v2.0] drawJumpscare を6系統固有演出(BITE / BLACKOUT_PEEK / RED_HAIR / SPIRAL_VOID / PALE_SMILE / SPLIT_STATIC)へ拡張（ctx.shadowBlur完全不使用・try-finally保護・GCゼロ）
+ *   - [v1.0] (Initial Modular Architecture - Phase 5)
+ *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 2化け物・人間描画カタログを新規作成
+ *            - ctx.shadowBlurを完全撤廃し、軽量な同心円半透明グロー描画(drawGlowCircle/drawGlowEllipse)へ置換
+ *            - 一般人・擬態(変貌前後)・四つん這い・首折れ長身・赤い服・天井張り付き・ジャンプスケアの全描画をレジストリ化
+ *            - 各化け物のガラス窓張り付き専用ポーズとtry-finally/NaN防護を実装
  *
- * 責務：全エンティティ（人間・各化け物）およびジャンプスケアのCanvas 2D描画カタログ提供
+ * 責務：全エンティティ（人間・各化け物）および6系統ジャンプスケアのCanvas 2D描画カタログ提供
  *       ※化け物の見た目改善・新種追加は本ファイルのレジストリを中心に完結可能
  */
 
 import {
     ENTITY_KIND,
+    GLASS_BEHAVIOR,
+    JUMPSCARE_STYLE,
+    MONSTER_JUMPSCARE_STYLE,
     clamp,
     shadeHexColor
-} from './constants.js?v=1';
+} from './constants.js?v=2';
 
 /**
  * ============================================================================
@@ -93,6 +101,34 @@ export function drawGlowEllipse(ctx, x, y, rx, ry, glowPad, coreColor, glowRgb, 
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
+}
+
+/**
+ * アルキメデス螺旋（渦）を1パスで軽量描画するヘルパー（GCゼロ）
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} maxR
+ * @param {number} rotRad 回転角
+ * @param {number} turns 周回数
+ * @param {number} steps 分割数
+ */
+function strokeSpiralPath(ctx, cx, cy, maxR, rotRad, turns, steps) {
+    if (!Number.isFinite(maxR) || maxR <= 0.5) return;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+        const ratio = i / steps;
+        const ang = rotRad + ratio * Math.PI * 2 * turns;
+        const rad = maxR * ratio;
+        const px = cx + Math.cos(ang) * rad;
+        const py = cy + Math.sin(ang) * rad;
+        if (i === 0) {
+            ctx.moveTo(px, py);
+        } else {
+            ctx.lineTo(px, py);
+        }
+    }
+    ctx.stroke();
 }
 
 /**
@@ -373,7 +409,7 @@ export function drawCrawler(ctx, p, ent, vis, viewHeight) {
 }
 
 /**
- * 化け物2：背の高い化け物（天井に届きそうな長身と90度以上折れた首）
+ * 化け物2：背の高い化け物（天井に届きそうな長身と90度以上折れた首／ガラス前では静かに見守る）
  * @param {CanvasRenderingContext2D} ctx
  * @param {{x:number, y:number, scale:number}} p
  * @param {object} ent
@@ -386,7 +422,8 @@ export function drawTallMonster(ctx, p, ent, vis, viewHeight) {
 
     const x = p.x;
     const footY = p.y;
-    const sway = Math.sin(ent.phase * 0.7) * unit * 0.035;
+    const isStareStop = ent.hitGlass && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
+    const sway = isStareStop ? 0 : Math.sin(ent.phase * 0.7) * unit * 0.035;
 
     ctx.globalAlpha = Math.min(1, vis + 0.15);
 
@@ -420,21 +457,21 @@ export function drawTallMonster(ctx, p, ent, vis, viewHeight) {
     ctx.closePath();
     ctx.fill();
 
-    // 異常に長い腕（ガラス衝突時は窓に押し付ける）
+    // 異常に長い腕（stare時はダランと垂らしたまま静止凝視、bang時のみ窓へ押し付け）
     ctx.strokeStyle = '#111318';
     ctx.lineWidth = Math.max(2, unit * 0.042);
     ctx.beginPath();
-    if (ent.hitGlass) {
+    if (ent.hitGlass && !isStareStop) {
         ctx.moveTo(x - unit * 0.10 + sway, shoulderY + unit * 0.03);
         ctx.lineTo(x - unit * 0.24, shoulderY + unit * 0.20);
         ctx.moveTo(x + unit * 0.10 + sway, shoulderY + unit * 0.03);
         ctx.lineTo(x + unit * 0.24, shoulderY + unit * 0.20);
     } else {
-        const armSwing = Math.sin(ent.phase) * unit * 0.04;
+        const armSwing = isStareStop ? 0 : Math.sin(ent.phase) * unit * 0.04;
         ctx.moveTo(x - unit * 0.10 + sway, shoulderY + unit * 0.03);
-        ctx.lineTo(x - unit * 0.18 + sway, footY - unit * 0.16 + armSwing);
+        ctx.lineTo(x - unit * 0.16 + sway, footY - unit * 0.16 + armSwing);
         ctx.moveTo(x + unit * 0.10 + sway, shoulderY + unit * 0.03);
-        ctx.lineTo(x + unit * 0.18 + sway, footY - unit * 0.16 - armSwing);
+        ctx.lineTo(x + unit * 0.16 + sway, footY - unit * 0.16 - armSwing);
     }
     ctx.stroke();
 
@@ -443,7 +480,8 @@ export function drawTallMonster(ctx, p, ent, vis, viewHeight) {
     ctx.save();
     try {
         ctx.translate(x + sway, shoulderY);
-        ctx.rotate(1.15);
+        const stareTilt = isStareStop ? Math.min(0.18, ent.hitGlassTime * 0.22) : 0;
+        ctx.rotate(1.15 + stareTilt);
 
         ctx.strokeStyle = '#15171c';
         ctx.lineWidth = Math.max(2, unit * 0.04);
@@ -484,7 +522,7 @@ export function drawTallMonster(ctx, p, ent, vis, viewHeight) {
 }
 
 /**
- * 化け物3：赤い服の化け物（足音を立てず滑るように接近し、長い黒髪の隙間から赤い目が光る）
+ * 化け物3：赤い服の化け物（足音を立てず滑るように接近し、ガラス前では静かに見守る）
  * @param {CanvasRenderingContext2D} ctx
  * @param {{x:number, y:number, scale:number}} p
  * @param {object} ent
@@ -495,7 +533,8 @@ export function drawRedGhost(ctx, p, ent, vis, viewHeight) {
     const unit = viewHeight * 0.59 * p.scale;
     if (!Number.isFinite(unit) || unit <= 0.5) return;
 
-    const floatY = Math.sin(ent.phase * 0.9) * unit * 0.03;
+    const isStareStop = ent.hitGlass && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
+    const floatY = isStareStop ? 0 : Math.sin(ent.phase * 0.9) * unit * 0.03;
     const x = p.x;
     const footY = p.y - unit * 0.04 + floatY;
 
@@ -523,16 +562,17 @@ export function drawRedGhost(ctx, p, ent, vis, viewHeight) {
     ctx.closePath();
     ctx.fill();
 
-    // 前に突き出した青白い両腕
+    // 青白い両腕（stare時は下ろして静かに佇む）
     ctx.strokeStyle = shadeHexColor('#cfd4dc', vis);
     ctx.lineWidth = Math.max(1.8, unit * 0.045);
     ctx.lineCap = 'round';
-    const armTargetY = shoulderY + unit * (ent.hitGlass ? -0.02 : 0.20);
+    const armTargetY = shoulderY + unit * (ent.hitGlass && !isStareStop ? -0.02 : (isStareStop ? 0.30 : 0.20));
+    const armSpreadX = isStareStop ? 0.15 : 0.20;
     ctx.beginPath();
     ctx.moveTo(x - unit * 0.11, shoulderY + unit * 0.04);
-    ctx.lineTo(x - unit * 0.20, armTargetY);
+    ctx.lineTo(x - unit * armSpreadX, armTargetY);
     ctx.moveTo(x + unit * 0.11, shoulderY + unit * 0.04);
-    ctx.lineTo(x + unit * 0.20, armTargetY);
+    ctx.lineTo(x + unit * armSpreadX, armTargetY);
     ctx.stroke();
 
     // 頭部と顔を覆う長い黒髪
@@ -569,7 +609,7 @@ export function drawRedGhost(ctx, p, ent, vis, viewHeight) {
 }
 
 /**
- * 化け物4：天井の化け物（天井に逆さまに張り付き、ガラス衝突時は窓の上部から顔を覗き込む）
+ * 化け物4：天井の化け物（天井に逆さまに張り付き、ガラス前では窓の上から静かに逆さ覗き込み）
  * @param {CanvasRenderingContext2D} ctx
  * @param {{x:number, y:number, scale:number}} p
  * @param {object} ent
@@ -580,9 +620,10 @@ export function drawCeilingMonster(ctx, p, ent, vis, viewHeight) {
     const unit = viewHeight * 0.56 * p.scale;
     if (!Number.isFinite(unit) || unit <= 0.5) return;
 
+    const isStareStop = ent.hitGlass && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
     const x = p.x;
     const ceilY = ent.hitGlass ? viewHeight * 0.19 : p.y;
-    const creep = Math.sin(ent.phase) * unit * 0.08;
+    const creep = isStareStop ? 0 : Math.sin(ent.phase) * unit * 0.08;
 
     ctx.globalAlpha = Math.min(1, vis + 0.18);
 
@@ -617,14 +658,15 @@ export function drawCeilingMonster(ctx, p, ent, vis, viewHeight) {
 
     // 逆さまに垂れ下がる頭と黒髪
     const headR = unit * 0.115;
-    const headY = ceilY + unit * 0.24 + Math.sin(ent.phase * 1.3) * unit * 0.025;
+    const headY = ceilY + unit * 0.24 + (isStareStop ? 0 : Math.sin(ent.phase * 1.3) * unit * 0.025);
 
     ctx.strokeStyle = '#070709';
     ctx.lineWidth = Math.max(1.5, headR * 0.16);
     ctx.beginPath();
     for (let i = -3; i <= 3; i++) {
+        const hairSway = isStareStop ? Math.sin(ent.hitGlassTime * 1.8 + i) * 1.5 : Math.sin(ent.phase + i) * 3;
         ctx.moveTo(x + i * headR * 0.25, headY);
-        ctx.lineTo(x + i * headR * 0.28 + Math.sin(ent.phase + i) * 3, headY + headR * 2.1);
+        ctx.lineTo(x + i * headR * 0.28 + hairSway, headY + headR * 2.1);
     }
     ctx.stroke();
 
@@ -655,17 +697,427 @@ export function drawCeilingMonster(ctx, p, ent, vis, viewHeight) {
 }
 
 /**
+ * 化け物5（新種①）：白い帽子の化け物（八尺様系・超長身＋つば広白帽子＋ツバ下の暗闇に浮かぶ白い歯の笑顔）
+ * - ガラス前では叩かずにピタッと止まり、首をわずかに傾けて静かに見送る(stare)
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{x:number, y:number, scale:number}} p
+ * @param {object} ent
+ * @param {number} vis
+ * @param {number} viewHeight
+ */
+export function drawHatWoman(ctx, p, ent, vis, viewHeight) {
+    const unit = viewHeight * 0.77 * p.scale;
+    if (!Number.isFinite(unit) || unit <= 0.5) return;
+
+    const isStareStop = ent.hitGlass && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
+    const x = p.x;
+    const footY = p.y;
+    const sway = isStareStop ? 0 : Math.sin(ent.phase * 0.55) * unit * 0.022;
+
+    ctx.globalAlpha = Math.min(0.98, vis + 0.16);
+
+    // 足元の暗い影
+    ctx.fillStyle = `rgba(0,0,0,${0.60 * vis})`;
+    ctx.beginPath();
+    ctx.ellipse(x, footY + unit * 0.01, unit * 0.21, unit * 0.042, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 長い白ワンピース（裾まで真っ直ぐ落ちる超長身シルエット）
+    const shoulderY = footY - unit * 0.84;
+    const dressVis = Math.min(1, vis + 0.12);
+    ctx.fillStyle = shadeHexColor('#d9dfe6', dressVis);
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.105 + sway, shoulderY);
+    ctx.lineTo(x + unit * 0.105 + sway, shoulderY);
+    ctx.lineTo(x + unit * 0.215, footY);
+    ctx.lineTo(x - unit * 0.215, footY);
+    ctx.closePath();
+    ctx.fill();
+
+    // ワンピースの縦ドレープ陰影
+    ctx.strokeStyle = `rgba(40,48,58,${0.26 * vis})`;
+    ctx.lineWidth = Math.max(1, unit * 0.015);
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.045 + sway, shoulderY + unit * 0.08);
+    ctx.lineTo(x - unit * 0.09, footY);
+    ctx.moveTo(x + unit * 0.045 + sway, shoulderY + unit * 0.08);
+    ctx.lineTo(x + unit * 0.09, footY);
+    ctx.stroke();
+
+    // 細長い腕（体の横へ静かに下ろす）
+    ctx.strokeStyle = shadeHexColor('#cfd5de', vis);
+    ctx.lineWidth = Math.max(1.6, unit * 0.036);
+    ctx.lineCap = 'round';
+    const armSwing = isStareStop ? 0 : Math.sin(ent.phase * 0.6) * unit * 0.025;
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.10 + sway, shoulderY + unit * 0.04);
+    ctx.lineTo(x - unit * 0.145 + sway, footY - unit * 0.34 + armSwing);
+    ctx.moveTo(x + unit * 0.10 + sway, shoulderY + unit * 0.04);
+    ctx.lineTo(x + unit * 0.145 + sway, footY - unit * 0.34 - armSwing);
+    ctx.stroke();
+
+    // 頭部＋大きな白いツバ広帽子（stare時はゆっくり首をわずかに傾ける）
+    const headR = unit * 0.088;
+    ctx.save();
+    try {
+        ctx.translate(x + sway, shoulderY);
+        const tilt = isStareStop
+            ? Math.min(0.24, ent.hitGlassTime * 0.28)
+            : Math.sin(ent.phase * 0.5) * 0.05;
+        ctx.rotate(tilt);
+
+        const hy = -headR * 1.15;
+
+        // 背中へ垂れる長い黒髪
+        ctx.fillStyle = '#09090d';
+        ctx.beginPath();
+        ctx.ellipse(0, hy + headR * 1.15, headR * 1.25, headR * 2.25, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 帽子のツバの下に沈む青白い顔輪郭＋真っ暗な目元の影
+        ctx.fillStyle = shadeHexColor('#cfd6e0', vis);
+        ctx.beginPath();
+        ctx.ellipse(0, hy, headR * 0.86, headR * 1.08, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ツバで覆われた真っ暗な顔の上半分
+        ctx.fillStyle = '#07080c';
+        ctx.beginPath();
+        ctx.ellipse(0, hy - headR * 0.12, headR * 0.88, headR * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 暗闇の奥にうっすら浮かぶ、不気味に横に大きく裂けた白い歯の笑顔（暗闇でも視認可能）
+        ctx.fillStyle = '#180508';
+        ctx.beginPath();
+        ctx.ellipse(0, hy + headR * 0.44, headR * 0.56, headR * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 白く光る歯並び（drawGlowEllipse代わりに鮮明な白アーチ）
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = Math.max(1.5, headR * 0.16);
+        ctx.beginPath();
+        ctx.arc(0, hy + headR * 0.28, headR * 0.48, 0.22, Math.PI - 0.22);
+        ctx.stroke();
+
+        // つば広の白い帽子（クラウン＋極端に広いツバ＋黒いリボン）
+        const hatY = hy - headR * 0.62;
+        ctx.fillStyle = shadeHexColor('#edf2f7', Math.min(1, vis + 0.18));
+        ctx.beginPath();
+        ctx.ellipse(0, hatY - headR * 0.42, headR * 1.05, headR * 0.72, 0, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // 黒いリボン帯
+        ctx.fillStyle = '#121318';
+        ctx.fillRect(-headR * 1.02, hatY - headR * 0.56, headR * 2.04, Math.max(2, headR * 0.22));
+
+        // 大きく張り出した白いツバ
+        ctx.fillStyle = shadeHexColor('#e2e8f0', Math.min(1, vis + 0.18));
+        ctx.beginPath();
+        ctx.ellipse(0, hatY - headR * 0.22, headR * 2.55, headR * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ツバ裏の濃い影
+        ctx.fillStyle = 'rgba(8,10,14,0.68)';
+        ctx.beginPath();
+        ctx.ellipse(0, hatY - headR * 0.08, headR * 2.25, headR * 0.28, 0, 0, Math.PI);
+        ctx.fill();
+    } finally {
+        ctx.restore();
+    }
+
+    ctx.globalAlpha = 1;
+}
+
+/**
+ * 化け物6（新種②）：顔が渦の化け物（擬態第2系統）
+ * - 変貌前：普通の人間として接近（drawHumanへ委譲）
+ * - 変貌後：首が傾き、顔の真ん中に真っ黒な回転する渦（スパイラル）が開く
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{x:number, y:number, scale:number}} p
+ * @param {object} ent
+ * @param {number} vis
+ * @param {number} viewHeight
+ */
+export function drawSpiralMimic(ctx, p, ent, vis, viewHeight) {
+    if (!ent.revealed) {
+        drawHuman(ctx, p, ent, vis, viewHeight, false);
+        return;
+    }
+
+    const unit = viewHeight * 0.58 * p.scale;
+    if (!Number.isFinite(unit) || unit <= 0.5) return;
+
+    const bounce = (Math.random() - 0.5) * unit * 0.035;
+    const x = p.x;
+    const footY = p.y - bounce;
+    const swing = Math.sin(ent.phase);
+    const st = ent.style;
+
+    // 足元の影
+    ctx.fillStyle = `rgba(0,0,0,${0.58 * vis})`;
+    ctx.beginPath();
+    ctx.ellipse(x, p.y + unit * 0.01, unit * 0.17, unit * 0.036, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = Math.min(1, vis + 0.15);
+
+    // 脚
+    const hipY = footY - unit * 0.44;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = shadeHexColor('#1e232a', vis);
+    ctx.lineWidth = Math.max(2, unit * 0.085);
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.06, hipY);
+    ctx.lineTo(x - unit * 0.08, footY - Math.max(0, swing) * unit * 0.07);
+    ctx.moveTo(x + unit * 0.06, hipY);
+    ctx.lineTo(x + unit * 0.08, footY - Math.max(0, -swing) * unit * 0.07);
+    ctx.stroke();
+
+    // 胴体（元の服装のまま顔だけ異様な渦に歪む不気味の谷）
+    const shoulderY = footY - unit * 0.78;
+    ctx.fillStyle = shadeHexColor(st.coat, vis);
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.14, shoulderY);
+    ctx.lineTo(x + unit * 0.14, shoulderY);
+    ctx.lineTo(x + unit * 0.17, hipY + unit * 0.06);
+    ctx.lineTo(x - unit * 0.17, hipY + unit * 0.06);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = shadeHexColor(st.shirt, vis);
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.055, shoulderY);
+    ctx.lineTo(x + unit * 0.055, shoulderY);
+    ctx.lineTo(x, shoulderY + unit * 0.14);
+    ctx.closePath();
+    ctx.fill();
+
+    // 歪んで伸びた両腕
+    ctx.strokeStyle = shadeHexColor(st.coat, vis * 0.85);
+    ctx.lineWidth = Math.max(2, unit * 0.06);
+    const armY = ent.hitGlass ? shoulderY - unit * 0.04 : shoulderY + unit * 0.28;
+    const armTwist = Math.sin(ent.phase * 1.8) * unit * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.14, shoulderY + unit * 0.04);
+    ctx.lineTo(x - unit * 0.29, armY + armTwist);
+    ctx.moveTo(x + unit * 0.14, shoulderY + unit * 0.04);
+    ctx.lineTo(x + unit * 0.29, armY - armTwist);
+    ctx.stroke();
+
+    // 首が傾き、顔の中央に真っ黒な回転する渦が大きく開く
+    const headR = unit * 0.125;
+    ctx.save();
+    try {
+        ctx.translate(x, shoulderY);
+        ctx.rotate(-0.42);
+        const hy = -headR * 1.15;
+
+        // 髪
+        ctx.fillStyle = shadeHexColor(st.hair, vis);
+        ctx.beginPath();
+        ctx.arc(0, hy - headR * 0.12, headR * 1.05, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 青白く引き攣れた顔ベース（渦の縁）
+        ctx.fillStyle = shadeHexColor('#c8ced6', Math.min(1, vis + 0.15));
+        ctx.beginPath();
+        ctx.ellipse(0, hy, headR * 0.98, headR * 1.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 顔中央の真っ黒な空洞ベース
+        const voidR = headR * (ent.hitGlass ? 0.96 : 0.84);
+        ctx.fillStyle = '#050508';
+        ctx.beginPath();
+        ctx.arc(0, hy, voidR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 渦の淡い白縁リング（暗がりでも渦と一目で分かるコントラスト）
+        const rot = ent.phase * 1.7;
+        ctx.strokeStyle = 'rgba(225,232,240,0.88)';
+        ctx.lineWidth = Math.max(1.2, headR * 0.13);
+        strokeSpiralPath(ctx, 0, hy, voidR * 0.95, rot, 3.2, 26);
+
+        // 逆位相の暗い深淵渦
+        ctx.strokeStyle = 'rgba(130,140,160,0.48)';
+        ctx.lineWidth = Math.max(1, headR * 0.09);
+        strokeSpiralPath(ctx, 0, hy, voidR * 0.85, rot + Math.PI, 2.8, 22);
+
+        // 渦の中心点
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.arc(0, hy, Math.max(1.5, voidR * 0.18), 0, Math.PI * 2);
+        ctx.fill();
+    } finally {
+        ctx.restore();
+    }
+
+    ctx.globalAlpha = 1;
+}
+
+/**
+ * 化け物7（新種③）：顔が裂ける化け物（白い人影・ベール系）
+ * - ぼんやり白く揺らぐ細身の人影。近づくにつれ頭部が縦に真っ二つに裂け、漆黒の空洞と白い点が覗く
+ * - ガラス前では裂けた顔を近づけたまま無音で揺らぎ見守る(stare)
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{x:number, y:number, scale:number}} p
+ * @param {object} ent
+ * @param {number} vis
+ * @param {number} viewHeight
+ */
+export function drawSplitShadow(ctx, p, ent, vis, viewHeight) {
+    const unit = viewHeight * 0.62 * p.scale;
+    if (!Number.isFinite(unit) || unit <= 0.5) return;
+
+    const isStareStop = ent.hitGlass && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
+    const x = p.x;
+    const floatY = Math.sin(ent.phase * 0.8) * unit * (isStareStop ? 0.01 : 0.025);
+    const footY = p.y - unit * 0.03 + floatY;
+
+    // 接近度に応じた縦裂け度合い（simulation.jsのent.splitAmount優先＋深度フォールバック）
+    const depthSplit = clamp((0.76 - ent.depth) / 0.42, 0, 1);
+    const split = ent.hitGlass
+        ? 1.0
+        : clamp(Math.max(Number.isFinite(ent.splitAmount) ? ent.splitAmount : 0, depthSplit), 0, 1);
+
+    ctx.globalAlpha = Math.min(0.95, vis + 0.16);
+
+    // 淡くぼんやりした白い霧オーラ
+    const auraY = footY - unit * 0.48;
+    const auraR = unit * 0.44;
+    const aura = ctx.createRadialGradient(x, auraY, unit * 0.04, x, auraY, auraR);
+    aura.addColorStop(0, `rgba(210,224,235,${0.24 * vis})`);
+    aura.addColorStop(1, 'rgba(210,224,235,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, auraY, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 白いベール状の細身シルエット
+    const shoulderY = footY - unit * 0.80;
+    ctx.fillStyle = shadeHexColor('#d7e0e8', Math.min(1, vis + 0.14));
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.11, shoulderY);
+    ctx.lineTo(x + unit * 0.11, shoulderY);
+    ctx.lineTo(x + unit * 0.19, footY);
+    ctx.lineTo(x - unit * 0.19, footY);
+    ctx.closePath();
+    ctx.fill();
+
+    // 裾のぼやけた影の揺らぎ
+    ctx.fillStyle = `rgba(10,12,16,${0.42 * vis})`;
+    ctx.beginPath();
+    ctx.ellipse(x, footY, unit * 0.18, unit * 0.045, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 垂れ下がった細い腕
+    ctx.strokeStyle = shadeHexColor('#c8d2dc', vis);
+    ctx.lineWidth = Math.max(1.6, unit * 0.04);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - unit * 0.10, shoulderY + unit * 0.05);
+    ctx.lineTo(x - unit * 0.16, shoulderY + unit * 0.34);
+    ctx.moveTo(x + unit * 0.10, shoulderY + unit * 0.05);
+    ctx.lineTo(x + unit * 0.16, shoulderY + unit * 0.34);
+    ctx.stroke();
+
+    // 頭部：split(0..1) に応じて中央から左右へパカッと真っ二つに縦裂け
+    const headR = unit * 0.11;
+    const headY = shoulderY - headR * 1.05;
+    const gap = headR * 0.62 * split;
+
+    // 裂け目の内側にある漆黒の空洞
+    if (split > 0.05) {
+        ctx.fillStyle = '#040407';
+        ctx.beginPath();
+        ctx.ellipse(x, headY + headR * 0.08, gap + headR * 0.22, headR * (1.12 + split * 0.25), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 空洞の奥に覗く無数の小さな白い点（目／歯の群れ）
+        if (p.scale > 0.18) {
+            ctx.fillStyle = '#f8fafc';
+            const dotR = Math.max(1.1, headR * 0.09);
+            ctx.beginPath();
+            ctx.arc(x - gap * 0.28, headY - headR * 0.28, dotR, 0, Math.PI * 2);
+            ctx.arc(x + gap * 0.32, headY - headR * 0.14, dotR * 0.9, 0, Math.PI * 2);
+            ctx.arc(x - gap * 0.12, headY + headR * 0.10, dotR * 1.1, 0, Math.PI * 2);
+            ctx.arc(x + gap * 0.22, headY + headR * 0.36, dotR * 0.85, 0, Math.PI * 2);
+            ctx.arc(x - gap * 0.26, headY + headR * 0.48, dotR * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // 左半分・右半分へ割れる白い顔面シェル
+    const faceColor = shadeHexColor('#dfe7ee', Math.min(1, vis + 0.18));
+    const tiltAngle = split * 0.22;
+
+    // 左シェル
+    ctx.save();
+    try {
+        ctx.translate(x - gap, headY);
+        ctx.rotate(-tiltAngle);
+        ctx.fillStyle = faceColor;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, headR * 0.56, headR * 1.06, 0, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.closePath();
+        ctx.fill();
+        // 裂け目のぎざぎざ赤い縁
+        if (split > 0.12) {
+            ctx.strokeStyle = '#3b090e';
+            ctx.lineWidth = Math.max(1.2, headR * 0.11);
+            ctx.beginPath();
+            ctx.moveTo(0, -headR * 1.02);
+            ctx.lineTo(-headR * 0.08, -headR * 0.3);
+            ctx.lineTo(headR * 0.05, headR * 0.25);
+            ctx.lineTo(0, headR * 1.02);
+            ctx.stroke();
+        }
+    } finally {
+        ctx.restore();
+    }
+
+    // 右シェル
+    ctx.save();
+    try {
+        ctx.translate(x + gap, headY);
+        ctx.rotate(tiltAngle);
+        ctx.fillStyle = faceColor;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, headR * 0.56, headR * 1.06, 0, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        if (split > 0.12) {
+            ctx.strokeStyle = '#3b090e';
+            ctx.lineWidth = Math.max(1.2, headR * 0.11);
+            ctx.beginPath();
+            ctx.moveTo(0, -headR * 1.02);
+            ctx.lineTo(headR * 0.08, -headR * 0.3);
+            ctx.lineTo(-headR * 0.05, headR * 0.25);
+            ctx.lineTo(0, headR * 1.02);
+            ctx.stroke();
+        }
+    } finally {
+        ctx.restore();
+    }
+
+    ctx.globalAlpha = 1;
+}
+
+/**
  * ============================================================================
  * 化け物＆人間 描画レジストリ（新種追加時はここに1エントリ追加するだけ）
  * ============================================================================
  */
 export const MONSTER_RENDERERS = Object.freeze({
-    [ENTITY_KIND.HUMAN]:   (ctx, p, ent, vis, vh) => drawHuman(ctx, p, ent, vis, vh, false),
-    [ENTITY_KIND.MIMIC]:   (ctx, p, ent, vis, vh) => drawHuman(ctx, p, ent, vis, vh, Boolean(ent.revealed)),
-    [ENTITY_KIND.CRAWLER]: drawCrawler,
-    [ENTITY_KIND.TALL]:    drawTallMonster,
-    [ENTITY_KIND.GHOST]:   drawRedGhost,
-    [ENTITY_KIND.CEILING]: drawCeilingMonster
+    [ENTITY_KIND.HUMAN]:        (ctx, p, ent, vis, vh) => drawHuman(ctx, p, ent, vis, vh, false),
+    [ENTITY_KIND.MIMIC]:        (ctx, p, ent, vis, vh) => drawHuman(ctx, p, ent, vis, vh, Boolean(ent.revealed)),
+    [ENTITY_KIND.CRAWLER]:      drawCrawler,
+    [ENTITY_KIND.TALL]:         drawTallMonster,
+    [ENTITY_KIND.GHOST]:        drawRedGhost,
+    [ENTITY_KIND.CEILING]:      drawCeilingMonster,
+    [ENTITY_KIND.HAT_WOMAN]:    drawHatWoman,
+    [ENTITY_KIND.SPIRAL_MIMIC]: drawSpiralMimic,
+    [ENTITY_KIND.SPLIT_SHADOW]: drawSplitShadow
 });
 
 /**
@@ -685,11 +1137,13 @@ export function drawEntity(ctx, p, ent, vis, viewHeight) {
 
     ctx.save();
     try {
-        // ガラス窓張り付き時の押し付け震え／グリッチ演出
+        // ガラス窓張り付き時の挙動分岐：bangは激しい震え、stareは静かにピタッと止まって見守る
         if (ent.hitGlass) {
-            const amp = ent.isMonster ? 5.5 : 2.2;
-            ctx.translate((Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp);
-        } else if (ent.glitchTimer > 0 || ent.kind === ENTITY_KIND.GHOST) {
+            if (ent.glassBehavior !== GLASS_BEHAVIOR.STARE) {
+                const amp = ent.isMonster ? 5.5 : 2.2;
+                ctx.translate((Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp);
+            }
+        } else if (ent.glitchTimer > 0 || ent.kind === ENTITY_KIND.GHOST || ent.kind === ENTITY_KIND.SPLIT_SHADOW) {
             const jx = (ent.glitchTimer > 0 ? 7 : 1.5) * (Math.random() - 0.5);
             ctx.translate(jx, 0);
         }
@@ -701,8 +1155,404 @@ export function drawEntity(ctx, p, ent, vis, viewHeight) {
 }
 
 /**
- * 化け物がエレベーターに乗り込んでしまった時のジャンプスケア顔アップ演出
- * （ctx.shadowBlur 撤廃・try-finally保護・秒ベース点滅）
+ * ============================================================================
+ * 6系統ゲームオーバー（襲撃）演出描画群（すべてctx.shadowBlur不使用・秒ベース）
+ * ============================================================================
+ */
+
+/**
+ * 系統1：飛びつき噛みつき型（crawler / mimic）
+ */
+function drawJumpscareBite(ctx, w, h, ent, t) {
+    const flash = (((t * 22) | 0) % 2) === 0;
+    ctx.fillStyle = flash ? '#1b0305' : '#050203';
+    ctx.fillRect(0, 0, w, h);
+
+    const cx = w * 0.5 + (Math.random() - 0.5) * 28;
+    const cy = h * 0.48 + (Math.random() - 0.5) * 24;
+    const zoom = 1 + Math.min(0.70, t * 1.45);
+    const r = Math.min(w, h) * 0.34 * zoom;
+
+    ctx.translate(cx, cy);
+    ctx.rotate((Math.random() - 0.5) * 0.16);
+
+    // 歪んだ不気味な顔アップ
+    ctx.fillStyle = ent.kind === ENTITY_KIND.MIMIC ? '#121015' : '#c6cbd4';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.85, r * 1.08, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 乱れた黒い影の髪
+    ctx.strokeStyle = '#050507';
+    ctx.lineWidth = Math.max(2, r * 0.08);
+    ctx.beginPath();
+    for (let i = -5; i <= 5; i++) {
+        ctx.moveTo(i * r * 0.16, -r * 1.15);
+        ctx.lineTo(i * r * 0.20 + (Math.random() - 0.5) * 14, r * 1.15);
+    }
+    ctx.stroke();
+
+    // 見開いた黒い眼窩
+    ctx.fillStyle = '#050507';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.32, -r * 0.16, r * 0.22, r * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.32, -r * 0.16, r * 0.22, r * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 光る瞳（軽量同心円グロー）
+    const isRedEye = (ent.kind === ENTITY_KIND.CRAWLER);
+    const eyeColor = isRedEye ? '#ff1a1a' : '#ffffff';
+    const eyeRgb = isRedEye ? '255,26,26' : '255,255,255';
+    drawGlowCircle(ctx, -r * 0.32, -r * 0.16, r * 0.09, r * 0.28, eyeColor, eyeRgb, 1);
+    drawGlowCircle(ctx, r * 0.32, -r * 0.16, r * 0.09, r * 0.28, eyeColor, eyeRgb, 1);
+
+    // 大きく裂けた口
+    ctx.fillStyle = '#240205';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.42, r * 0.44, r * 0.50, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 上下に並ぶ鋭い歯のシルエット
+    ctx.fillStyle = '#d4d4d8';
+    ctx.beginPath();
+    for (let i = -3; i <= 3; i++) {
+        const tx = i * r * 0.10;
+        ctx.moveTo(tx - r * 0.04, r * 0.04);
+        ctx.lineTo(tx, r * 0.23);
+        ctx.lineTo(tx + r * 0.04, r * 0.04);
+
+        ctx.moveTo(tx - r * 0.04, r * 0.80);
+        ctx.lineTo(tx, r * 0.62);
+        ctx.lineTo(tx + r * 0.04, r * 0.80);
+    }
+    ctx.fill();
+}
+
+/**
+ * 系統2：停電・横/上から覗き込み型（tall / ceiling）
+ */
+function drawJumpscareBlackoutPeek(ctx, w, h, ent, t) {
+    // 停電の真っ暗闇
+    ctx.fillStyle = '#020204';
+    ctx.fillRect(0, 0, w, h);
+
+    const progress = clamp((t - 0.08) / 0.72, 0, 1);
+    const ease = 1 - Math.pow(1 - progress, 2.4);
+    const r = Math.min(w, h) * (0.28 + ease * 0.14);
+    const isCeiling = (ent.kind === ENTITY_KIND.CEILING);
+
+    ctx.save();
+    try {
+        if (isCeiling) {
+            // 上端から逆さまの顔がヌルッと降りて中央へ迫る
+            const cy = -r * 0.6 + (h * 0.48 + r * 0.6) * ease;
+            ctx.translate(w * 0.5 + (Math.random() - 0.5) * 4, cy);
+            ctx.rotate(Math.PI);
+        } else {
+            // 右端から90度折れた青白い顔がヌルッと中央へ迫る
+            const cx = w + r * 0.7 - (w * 0.5 + r * 0.7) * ease;
+            ctx.translate(cx, h * 0.48 + (Math.random() - 0.5) * 4);
+            ctx.rotate(-1.05 + ease * 0.22);
+        }
+
+        // 青白い面長の顔
+        ctx.fillStyle = '#bfc6d2';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.78, r * 1.18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 深く落ち窪んだ黒い眼窩
+        ctx.fillStyle = '#030406';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.30, -r * 0.18, r * 0.22, r * 0.28, 0, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.30, -r * 0.18, r * 0.22, r * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 白く光る小さな瞳
+        drawGlowCircle(ctx, -r * 0.30, -r * 0.18, r * 0.065, r * 0.22, '#ffffff', '255,255,255', 1);
+        drawGlowCircle(ctx, r * 0.30, -r * 0.18, r * 0.065, r * 0.22, '#ffffff', '255,255,255', 1);
+
+        // 縦に大きく裂けた真っ黒な口
+        ctx.fillStyle = '#050204';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.46, r * 0.24, r * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+    } finally {
+        ctx.restore();
+    }
+
+    // 終盤(0.80s〜)：左右両端から極太の黒い手が視界を完全に塞ぐ
+    const handProg = clamp((t - 0.80) / 0.24, 0, 1);
+    if (handProg > 0) {
+        const reach = w * 0.56 * handProg;
+        ctx.fillStyle = '#030305';
+        ctx.fillRect(0, 0, reach, h);
+        ctx.fillRect(w - reach, 0, reach, h);
+
+        // 伸びる黒い指のシルエット
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+            const fy = h * (0.14 + i * 0.18);
+            const fh = h * 0.11;
+            ctx.ellipse(reach, fy, w * 0.14, fh * 0.5, 0, 0, Math.PI * 2);
+            ctx.ellipse(w - reach, fy, w * 0.14, fh * 0.5, 0, 0, Math.PI * 2);
+        }
+        ctx.fill();
+    }
+}
+
+/**
+ * 系統3：真紅侵食・黒髪カーテン型（ghost）
+ */
+function drawJumpscareRedHair(ctx, w, h, ent, t) {
+    const redProg = clamp(t / 0.45, 0, 1);
+    const pulse = 0.85 + Math.sin(t * 20) * 0.15;
+
+    // 画面全体が真っ赤に侵食される背景
+    ctx.fillStyle = `rgb(${(125 * redProg * pulse + 28) | 0}, 6, 12)`;
+    ctx.fillRect(0, 0, w, h);
+
+    // 青白い顔が赤い闇の奥に浮かぶ
+    const cx = w * 0.5;
+    const cy = h * 0.47;
+    const r = Math.min(w, h) * (0.30 + clamp(t * 0.35, 0, 0.25));
+    ctx.fillStyle = `rgba(210,218,228,${0.82 * clamp(1 - t * 0.35, 0.3, 1)})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 0.82, r * 1.05, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 上から大量の黒い髪の束がカーテン状に画面全体を覆い尽くす
+    const curtainDrop = clamp(t / 0.55, 0, 1);
+    const strandCount = 26;
+    ctx.strokeStyle = '#050508';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < strandCount; i++) {
+        const ratio = i / (strandCount - 1);
+        const sx = ratio * w;
+        const thick = (w / strandCount) * (0.85 + ((i * 7) % 5) * 0.18);
+        const len = h * (0.35 + curtainDrop * 0.82) + ((i * 31) % 70);
+        const sway = Math.sin(t * 9 + i * 0.9) * 10;
+        ctx.lineWidth = Math.max(4, thick);
+        ctx.beginPath();
+        ctx.moveTo(sx, -10);
+        ctx.quadraticCurveTo(sx + sway, len * 0.55, sx - sway * 0.6, len);
+        ctx.stroke();
+    }
+
+    // 黒髪の隙間から2つの赤い瞳だけがじっと見開かれる
+    const eyeSpread = Math.min(w, h) * 0.145;
+    const eyeY = h * 0.44;
+    const eyeScale = 1 + clamp(t * 0.5, 0, 0.45);
+    drawGlowCircle(ctx, cx - eyeSpread, eyeY, 10 * eyeScale, 36 * eyeScale, '#ff1a2a', '255,26,42', 1);
+    drawGlowCircle(ctx, cx + eyeSpread, eyeY, 10 * eyeScale, 36 * eyeScale, '#ff1a2a', '255,26,42', 1);
+
+    // 瞳孔の細い黒い点
+    ctx.fillStyle = '#080102';
+    ctx.beginPath();
+    ctx.arc(cx - eyeSpread, eyeY, 3.2 * eyeScale, 0, Math.PI * 2);
+    ctx.arc(cx + eyeSpread, eyeY, 3.2 * eyeScale, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+/**
+ * 系統4：渦飲み込み・視界回転型（spiralMimic）
+ */
+function drawJumpscareSpiralVoid(ctx, w, h, ent, t) {
+    ctx.fillStyle = '#050508';
+    ctx.fillRect(0, 0, w, h);
+
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const maxDim = Math.hypot(w, h) * 0.65;
+    const expand = clamp(t / 0.85, 0.12, 1.0);
+    const spin = t * 9.5;
+
+    // 吸い込まれる同心リング群
+    ctx.strokeStyle = 'rgba(205,214,226,0.22)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 9; i++) {
+        const phase = ((i / 9) - (t * 1.15) % 1 + 1) % 1;
+        const rad = Math.max(4, phase * maxDim);
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
+    // 顔の中央から画面いっぱいへ拡大する回転スパイラル
+    ctx.save();
+    try {
+        ctx.translate(cx, cy);
+        ctx.rotate(spin * 0.35);
+
+        ctx.strokeStyle = 'rgba(232,238,246,0.85)';
+        ctx.lineWidth = Math.max(4, Math.min(w, h) * 0.032 * expand);
+        strokeSpiralPath(ctx, 0, 0, maxDim * expand, spin, 4.5, 64);
+
+        ctx.strokeStyle = 'rgba(130,145,165,0.52)';
+        ctx.lineWidth = Math.max(3, Math.min(w, h) * 0.022 * expand);
+        strokeSpiralPath(ctx, 0, 0, maxDim * expand * 0.92, spin + Math.PI, 4.0, 56);
+    } finally {
+        ctx.restore();
+    }
+
+    // 中心の漆黒の穴（終盤に画面全体を飲み込む）
+    const holeR = maxDim * (0.08 + Math.pow(clamp((t - 0.55) / 0.65, 0, 1), 2) * 0.98);
+    ctx.fillStyle = '#020204';
+    ctx.beginPath();
+    ctx.arc(cx, cy, holeR, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+/**
+ * 系統5：青白暗転・帽子ゼロ距離微笑み型（hatWoman）
+ */
+function drawJumpscarePaleSmile(ctx, w, h, ent, t) {
+    // 冷たい青白い暗闇（終盤1.02s〜はフッと完全暗転）
+    const fadeOut = 1 - clamp((t - 0.98) / 0.24, 0, 1);
+    ctx.fillStyle = '#03060c';
+    ctx.fillRect(0, 0, w, h);
+    if (fadeOut <= 0.01) return;
+
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const zoom = 1 + clamp(t * 0.62, 0, 0.58);
+    const r = Math.min(w, h) * 0.32 * zoom;
+
+    ctx.save();
+    try {
+        ctx.globalAlpha = fadeOut;
+        ctx.translate(cx, cy);
+        ctx.rotate(0.08 + clamp(t * 0.14, 0, 0.16));
+
+        // 背後から差す冷たい青白い霧
+        const mist = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 1.65);
+        mist.addColorStop(0, 'rgba(165,195,225,0.22)');
+        mist.addColorStop(1, 'rgba(3,6,12,0)');
+        ctx.fillStyle = mist;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 青白い顔輪郭＋ツバの影で潰れた真っ暗な上半分
+        ctx.fillStyle = '#c8d6e6';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.12, r * 0.78, r * 0.96, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#04070d';
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.06, r * 0.84, r * 0.68, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 画面上方を覆う巨大な白い帽子のツバ
+        ctx.fillStyle = '#dce6f2';
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.62, r * 1.95, r * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(4,7,13,0.82)';
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.46, r * 1.75, r * 0.30, 0, 0, Math.PI);
+        ctx.fill();
+
+        // 暗闇の下半分に異様に大きく裂けた口と真っ白な歯の笑顔だけが浮かぶ
+        ctx.fillStyle = '#090306';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.44, r * 0.64, r * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 上下の真っ白な歯列（等間隔の歯の区切り線付き）
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.42, r * 0.56, r * 0.17, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#0b0c12';
+        ctx.lineWidth = Math.max(2, r * 0.028);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.56, r * 0.42);
+        ctx.lineTo(r * 0.56, r * 0.42);
+        for (let i = -4; i <= 4; i++) {
+            const tx = i * r * 0.115;
+            ctx.moveTo(tx, r * 0.25);
+            ctx.lineTo(tx, r * 0.59);
+        }
+        ctx.stroke();
+    } finally {
+        ctx.restore();
+    }
+}
+
+/**
+ * 系統6：縦裂け・白ノイズ呑み込み型（splitShadow）
+ */
+function drawJumpscareSplitStatic(ctx, w, h, ent, t) {
+    ctx.fillStyle = '#040508';
+    ctx.fillRect(0, 0, w, h);
+
+    const splitProg = clamp(t / 0.52, 0, 1);
+    const ease = 1 - Math.pow(1 - splitProg, 2);
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const r = Math.min(w, h) * (0.36 + ease * 0.28);
+    const gap = w * 0.48 * ease;
+
+    // 中央の真っ黒な大口が画面全体を呑み込む
+    ctx.fillStyle = '#010103';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, gap + r * 0.22, h * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 呑み込み空洞内の無数の白い眼点
+    if (t < 0.78) {
+        ctx.fillStyle = '#f1f5f9';
+        for (let i = 0; i < 10; i++) {
+            const px = cx + Math.sin(i * 2.3 + t * 5) * (gap * 0.65 + 12);
+            const py = cy + Math.cos(i * 1.9 + t * 4) * (h * 0.28);
+            const pr = 3 + (i % 3) * 2.2;
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // 左右へパカッと真っ二つに割れる白い人影の頭部シェル
+    ctx.fillStyle = '#dde6ef';
+    ctx.beginPath();
+    ctx.ellipse(cx - gap, cy, r * 0.52, r * 1.15, -ease * 0.22, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.ellipse(cx + gap, cy, r * 0.52, r * 1.15, ease * 0.22, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // 中盤(0.24s〜0.72s)：監視カメラ風の砂嵐横ノイズが走る
+    if (t >= 0.24 && t <= 0.72) {
+        const bandCount = 18;
+        for (let i = 0; i < bandCount; i++) {
+            const by = Math.random() * h;
+            const bh = 2 + Math.random() * 11;
+            const alpha = 0.14 + Math.random() * 0.38;
+            ctx.fillStyle = (i % 3 === 0)
+                ? `rgba(240,248,255,${alpha})`
+                : `rgba(140,155,170,${alpha * 0.7})`;
+            ctx.fillRect(0, by, w, bh);
+        }
+    }
+
+    // 終盤(0.72s〜)：急激な無音カットに合わせて真っ暗に落ちる
+    if (t > 0.72) {
+        const blackAlpha = clamp((t - 0.72) / 0.14, 0, 1);
+        ctx.fillStyle = `rgba(2,2,4,${blackAlpha})`;
+        ctx.fillRect(0, 0, w, h);
+    }
+}
+
+/**
+ * 化け物がエレベーターに乗り込んでしまった時の6系統ジャンプスケア演出ディスパッチャ
+ * （ctx.shadowBlur 撤廃・try-finally保護・秒ベース制御）
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} w
  * @param {number} h
@@ -713,68 +1563,23 @@ export function drawJumpscare(ctx, w, h, ent, jumpscareTimer) {
     if (!ent || w <= 0 || h <= 0) return;
 
     const t = Number.isFinite(jumpscareTimer) ? Math.max(0, jumpscareTimer) : 0;
-    const flash = (((t * 22) | 0) % 2) === 0;
+    const style = MONSTER_JUMPSCARE_STYLE[ent.kind] || JUMPSCARE_STYLE.BITE;
 
     ctx.save();
     try {
-        // 暗赤フラッシュ背景
-        ctx.fillStyle = flash ? '#1b0305' : '#050203';
-        ctx.fillRect(0, 0, w, h);
-
-        const cx = w * 0.5 + (Math.random() - 0.5) * 28;
-        const cy = h * 0.48 + (Math.random() - 0.5) * 24;
-        const zoom = 1 + Math.min(0.65, t * 1.4);
-        const r = Math.min(w, h) * 0.34 * zoom;
-
-        ctx.translate(cx, cy);
-        ctx.rotate((Math.random() - 0.5) * 0.16);
-
-        // 歪んだ不気味な顔アップ
-        ctx.fillStyle = ent.kind === ENTITY_KIND.MIMIC ? '#121015' : '#c6cbd4';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, r * 0.85, r * 1.08, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 乱れた黒い影の髪
-        ctx.strokeStyle = '#050507';
-        ctx.lineWidth = Math.max(2, r * 0.08);
-        ctx.beginPath();
-        for (let i = -5; i <= 5; i++) {
-            ctx.moveTo(i * r * 0.16, -r * 1.15);
-            ctx.lineTo(i * r * 0.20 + (Math.random() - 0.5) * 14, r * 1.15);
+        if (style === JUMPSCARE_STYLE.BLACKOUT_PEEK) {
+            drawJumpscareBlackoutPeek(ctx, w, h, ent, t);
+        } else if (style === JUMPSCARE_STYLE.RED_HAIR) {
+            drawJumpscareRedHair(ctx, w, h, ent, t);
+        } else if (style === JUMPSCARE_STYLE.SPIRAL_VOID) {
+            drawJumpscareSpiralVoid(ctx, w, h, ent, t);
+        } else if (style === JUMPSCARE_STYLE.PALE_SMILE) {
+            drawJumpscarePaleSmile(ctx, w, h, ent, t);
+        } else if (style === JUMPSCARE_STYLE.SPLIT_STATIC) {
+            drawJumpscareSplitStatic(ctx, w, h, ent, t);
+        } else {
+            drawJumpscareBite(ctx, w, h, ent, t);
         }
-        ctx.stroke();
-
-        // 見開いた黒い眼窩
-        ctx.fillStyle = '#050507';
-        ctx.beginPath();
-        ctx.ellipse(-r * 0.32, -r * 0.16, r * 0.22, r * 0.26, 0, 0, Math.PI * 2);
-        ctx.ellipse(r * 0.32, -r * 0.16, r * 0.22, r * 0.26, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 光る瞳（軽量同心円グロー）
-        const isRedEye = (ent.kind === ENTITY_KIND.GHOST || ent.kind === ENTITY_KIND.CRAWLER);
-        const eyeColor = isRedEye ? '#ff1a1a' : '#ffffff';
-        const eyeRgb = isRedEye ? '255,26,26' : '255,255,255';
-        drawGlowCircle(ctx, -r * 0.32, -r * 0.16, r * 0.09, r * 0.28, eyeColor, eyeRgb, 1);
-        drawGlowCircle(ctx, r * 0.32, -r * 0.16, r * 0.09, r * 0.28, eyeColor, eyeRgb, 1);
-
-        // 大きく裂けた口
-        ctx.fillStyle = '#240205';
-        ctx.beginPath();
-        ctx.ellipse(0, r * 0.42, r * 0.42, r * 0.48, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 鋭く並ぶ歯のシルエット
-        ctx.fillStyle = '#d4d4d8';
-        ctx.beginPath();
-        for (let i = -3; i <= 3; i++) {
-            const tx = i * r * 0.10;
-            ctx.moveTo(tx - r * 0.04, r * 0.05);
-            ctx.lineTo(tx, r * 0.22);
-            ctx.lineTo(tx + r * 0.04, r * 0.05);
-        }
-        ctx.fill();
     } finally {
         ctx.restore();
     }

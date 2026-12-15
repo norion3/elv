@@ -1,10 +1,15 @@
 /**
  * constants.js
- * @version v1.0 (Initial Modular Architecture - Phase 1)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 1)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)準拠のTier 1共通定数モジュールを新規作成
- *   - 公開ベースURL(https://norion3.github.io/elv/)、60Hz固定刻み・12.0ms描画上限・6枚部屋ドア定義を実装
- *   - PlatformDetector(isInAppWebView/hasAgentSDK分離)、SafeStorage、escapeHTML、純粋算術ユーティリティを実装
+ *   - [v2.0] 全モジュール統一キャッシュバスター MODULE_VER を '2' へ更新
+ *   - [v2.0] 新化け物3種(hatWoman / spiralMimic / splitShadow)を ENTITY_KIND・MONSTER_LABELS・MONSTER_TIPS へ追加し、6系統の敗因ヒントを整備
+ *   - [v2.0] ガラス閉鎖時挙動(GLASS_BEHAVIOR / MONSTER_GLASS_BEHAVIOR：bang vs stare)、6系統襲撃演出(JUMPSCARE_STYLE / MONSTER_JUMPSCARE_STYLE)、4本蛍光灯パターン(LAMP_PATTERN / LAMP_DEPTHS)を追加
+ *   - [v2.0] 6系統ジャンプスケア演出に合わせて TIMING.JUMPSCARE_SEC を 1.30 へ更新
+ *   - [v1.0] (Initial Modular Architecture - Phase 1)
+ *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 1共通定数モジュールを新規作成
+ *            - 公開ベースURL(https://norion3.github.io/elv/)、60Hz固定刻み・12.0ms描画上限・6枚部屋ドア定義を実装
+ *            - PlatformDetector(isInAppWebView/hasAgentSDK分離)、SafeStorage、escapeHTML、純粋算術ユーティリティを実装
  *
  * 責務：全モジュール共通の不変定数・タイミング規格・環境判定・安全な基本ユーティリティの提供（下位依存なし）
  */
@@ -13,7 +18,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '1';
+export const MODULE_VER = '2';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -31,7 +36,7 @@ export const TIMING = Object.freeze({
     DOOR_BLOCK_OPEN_THRESHOLD: 0.42,
 
     FLOOR_STEP_SEC: 0.25,
-    JUMPSCARE_SEC: 1.25,
+    JUMPSCARE_SEC: 1.30,
     CLEAR_MODAL_DELAY_SEC: 1.45,
     CLEAR_DOOR_OPEN_SEC: 0.85,
     CLEAR_SUNLIGHT_SEC: 1.2,
@@ -73,14 +78,17 @@ export const GAME_STATE = Object.freeze({
     CLEAR: 'CLEAR'
 });
 
-/** エンティティ種別列挙 */
+/** エンティティ種別列挙（現行5種＋新化け物3種＝全8種） */
 export const ENTITY_KIND = Object.freeze({
     HUMAN: 'human',
     CRAWLER: 'crawler',
     TALL: 'tall',
     MIMIC: 'mimic',
     GHOST: 'ghost',
-    CEILING: 'ceiling'
+    CEILING: 'ceiling',
+    HAT_WOMAN: 'hatWoman',
+    SPIRAL_MIMIC: 'spiralMimic',
+    SPLIT_SHADOW: 'splitShadow'
 });
 
 /** 廊下の照明モード列挙 */
@@ -92,13 +100,69 @@ export const LIGHT_MODE = Object.freeze({
     BLACKOUT_FLICKER: 'blackoutFlicker'
 });
 
+/** 4本蛍光灯の奥行き配置（0:手前 → 3:最奥／simulation.jsとrender_scene.jsで共通参照） */
+export const LAMP_DEPTHS = Object.freeze([0.18, 0.42, 0.66, 0.86]);
+
+/** 4本蛍光灯の個別制御パターン列挙 */
+export const LAMP_PATTERN = Object.freeze({
+    ALL_ON: 'allOn',
+    FAR_OUT: 'farOut',
+    MID_DEAD: 'midDead',
+    SEQUENTIAL_OUT: 'sequentialOut',
+    PASS_OUT: 'passOut',
+    SINGLE_FLICKER: 'singleFlicker'
+});
+
+/** ガラス閉鎖時の挙動区分（叩きつけ激突 vs 静かに見守る） */
+export const GLASS_BEHAVIOR = Object.freeze({
+    BANG: 'bang',
+    STARE: 'stare'
+});
+
+/** 化け物種別ごとのガラス閉鎖時挙動マップ */
+export const MONSTER_GLASS_BEHAVIOR = Object.freeze({
+    [ENTITY_KIND.CRAWLER]: GLASS_BEHAVIOR.BANG,
+    [ENTITY_KIND.MIMIC]: GLASS_BEHAVIOR.BANG,
+    [ENTITY_KIND.SPIRAL_MIMIC]: GLASS_BEHAVIOR.BANG,
+    [ENTITY_KIND.TALL]: GLASS_BEHAVIOR.STARE,
+    [ENTITY_KIND.GHOST]: GLASS_BEHAVIOR.STARE,
+    [ENTITY_KIND.CEILING]: GLASS_BEHAVIOR.STARE,
+    [ENTITY_KIND.HAT_WOMAN]: GLASS_BEHAVIOR.STARE,
+    [ENTITY_KIND.SPLIT_SHADOW]: GLASS_BEHAVIOR.STARE
+});
+
+/** 化け物侵入時の6系統ゲームオーバー襲撃演出スタイル */
+export const JUMPSCARE_STYLE = Object.freeze({
+    BITE: 'bite',
+    BLACKOUT_PEEK: 'blackoutPeek',
+    RED_HAIR: 'redHair',
+    SPIRAL_VOID: 'spiralVoid',
+    PALE_SMILE: 'paleSmile',
+    SPLIT_STATIC: 'splitStatic'
+});
+
+/** 化け物種別ごとの襲撃演出スタイルマップ */
+export const MONSTER_JUMPSCARE_STYLE = Object.freeze({
+    [ENTITY_KIND.CRAWLER]: JUMPSCARE_STYLE.BITE,
+    [ENTITY_KIND.MIMIC]: JUMPSCARE_STYLE.BITE,
+    [ENTITY_KIND.TALL]: JUMPSCARE_STYLE.BLACKOUT_PEEK,
+    [ENTITY_KIND.CEILING]: JUMPSCARE_STYLE.BLACKOUT_PEEK,
+    [ENTITY_KIND.GHOST]: JUMPSCARE_STYLE.RED_HAIR,
+    [ENTITY_KIND.SPIRAL_MIMIC]: JUMPSCARE_STYLE.SPIRAL_VOID,
+    [ENTITY_KIND.HAT_WOMAN]: JUMPSCARE_STYLE.PALE_SMILE,
+    [ENTITY_KIND.SPLIT_SHADOW]: JUMPSCARE_STYLE.SPLIT_STATIC
+});
+
 /** 化け物名称（ゲーム内表記を「人間」「化け物」で一貫統一） */
 export const MONSTER_LABELS = Object.freeze({
     [ENTITY_KIND.CRAWLER]: '這い寄る化け物',
     [ENTITY_KIND.TALL]: '背の高い化け物',
     [ENTITY_KIND.MIMIC]: '人間に化けた化け物',
     [ENTITY_KIND.GHOST]: '赤い服の化け物',
-    [ENTITY_KIND.CEILING]: '天井の化け物'
+    [ENTITY_KIND.CEILING]: '天井の化け物',
+    [ENTITY_KIND.HAT_WOMAN]: '白い帽子の化け物',
+    [ENTITY_KIND.SPIRAL_MIMIC]: '顔が渦の化け物',
+    [ENTITY_KIND.SPLIT_SHADOW]: '顔が裂ける化け物'
 });
 
 /** ゲームオーバー時の簡潔な敗因ヒント（iPhone幅で読みやすい2行統一） */
@@ -106,8 +170,11 @@ export const MONSTER_TIPS = Object.freeze({
     [ENTITY_KIND.MIMIC]: '近づいたときの異変を見たら「閉」を押しましょう。',
     [ENTITY_KIND.CEILING]: '床だけでなく天井も確認しましょう。',
     [ENTITY_KIND.CRAWLER]: '見つけたらすぐに「閉」を押しましょう。',
-    [ENTITY_KIND.GHOST]: '人間の後ろもよく確認しましょう。',
-    [ENTITY_KIND.TALL]: '見つけたらすぐに「閉」を押しましょう。'
+    [ENTITY_KIND.GHOST]: '人間の後ろにも目を向けましょう。',
+    [ENTITY_KIND.TALL]: '背の高さと首の異変を見極めましょう。',
+    [ENTITY_KIND.HAT_WOMAN]: '白い帽子と不気味な音に注意しましょう。',
+    [ENTITY_KIND.SPIRAL_MIMIC]: '近づいたときの顔の異変をよく見ましょう。',
+    [ENTITY_KIND.SPLIT_SHADOW]: '白い影が近づいたときの変化に注意しましょう。'
 });
 
 /** 廊下左右に奥まで並ぶ6枚の部屋ドア定義（手前・中・奥） */

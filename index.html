@@ -1,11 +1,13 @@
 <!--
  * index.html
- * @version v1.0 (Initial Modular Architecture - Phase 13)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 12)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)第1章・第7章準拠のGitHub Pages単体確認用エントリHTMLを新規作成
- *   - iPhone専用viewport・白フラッシュ防止インラインCSS・WebKit完全マスク(input例外＆16pxズーム防止含む)を実装
- *   - 同一階層の ./main.js?v=1 (全モジュール統一バージョン) を動的ESModuleロードする起動機構を実装
- *   - 初期スピナー(#boot-loader)および読み込み失敗時の再読み込みUI(絵文字不使用・div[role="button"])を実装
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い MODULE_VER を '2' へ統一更新
+ *   - [v1.0] (Initial Modular Architecture - Phase 13)
+ *            - GRAVITYマスター設計書(v5.2.0)第1章・第7章準拠のGitHub Pages単体確認用エントリHTMLを新規作成
+ *            - iPhone専用viewport・白フラッシュ防止インラインCSS・WebKit完全マスク(input例外＆16pxズーム防止含む)を実装
+ *            - 同一階層の ./main.js?v=1 (全モジュール統一バージョン) を動的ESModuleロードする起動機構を実装
+ *            - 初期スピナー(#boot-loader)および読み込み失敗時の再読み込みUI(絵文字不使用・div[role="button"])を実装
  -->
 <!DOCTYPE html>
 <html lang="ja">
@@ -152,9 +154,9 @@
         </div>
     </div>
 
-    <!-- 同一階層の main.js（物理フラット配置・先頭/禁止・全モジュール統一 ?v=1）を動的ロード -->
+    <!-- 同一階層の main.js（物理フラット配置・先頭/禁止・全モジュール統一 ?v=2）を動的ロード -->
     <script type="module">
-        const MODULE_VER = '1';
+        const MODULE_VER = '2';
 
         const spinnerWrap = document.getElementById('boot-spinner-wrap');
         const errorPanel = document.getElementById('boot-error');
@@ -178,7 +180,7 @@
 
         /**
          * 同一階層の main.js を安全に動的importする
-         * - 通常起動：全モジュール統一の ?v=1 でロード
+         * - 通常起動：全モジュール統一の ?v=2 でロード
          * - エラー再試行時：キャッシュ回避クエリを付与して再取得
          * @param {boolean} forceFresh
          */

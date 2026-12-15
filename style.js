@@ -1,8 +1,10 @@
 /**
  * style.js
- * @version v1.1 (Start Screen Single-Line Layout Optimization - Phase 1)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 9)
  * @changes
- *   - [v1.1] 開始画面ルール文を全iPhone機種(SE〜Pro Max)で1行収容できるよう、.elv-overlay 左右余白(14px)・.elv-card 最大幅(344px)＆左右余白(16px)・.elv-rule-list 左右余白(13px)＆フォントサイズ(clamp(12px, 3.4vw, 13px))・.elv-rule-item 縦中央揃え＆間隔(8px)・.elv-rule-dot サイズ(7px)を最適化
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新（v1.1の開始画面1行レイアウトはそのまま維持）
+ *   - [v1.1] (Start Screen Single-Line Layout Optimization - Phase 1)
+ *            - 開始画面ルール文を全iPhone機種(SE〜Pro Max)で1行収容できるよう、.elv-overlay 左右余白(14px)・.elv-card 最大幅(344px)＆左右余白(16px)・.elv-rule-list 左右余白(13px)＆フォントサイズ(clamp(12px, 3.4vw, 13px))・.elv-rule-item 縦中央揃え＆間隔(8px)・.elv-rule-dot サイズ(7px)を最適化
  *   - [v1.0] (Initial Modular Architecture - Phase 8)
  *            - GRAVITYマスター設計書(v5.2.0)第7章準拠のTier 4自前CSS注入モジュールを新規作成
  *            - 外部CDN(Tailwind CSS / Google Fonts)を完全廃止し、システムフォント＋完全自前CSSへ移行
@@ -13,7 +15,7 @@
  * 責務：アプリ全体のCSSルールを同期的にDOMへ1回だけ注入する（重複注入防止・外部CDN非依存）
  */
 
-import { MODULE_VER } from './constants.js?v=1';
+import { MODULE_VER } from './constants.js?v=2';
 
 const STYLE_ELEMENT_ID = 'elv-master-style';
 

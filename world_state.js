@@ -1,11 +1,16 @@
 /**
  * world_state.js
- * @version v1.0 (Initial Modular Architecture - Phase 2)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 2)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)準拠のTier 1共有状態モジュールを新規作成
- *   - 仮想時計(simTimeMs)・セッション世代管理(sessionId)・開始待機ガード(isWaitingStart)を実装
- *   - 配列インプレース更新原則と事前確保ワークバッファ(GC根絶・強参照解放)を実装
- *   - 単一状態パージ関数(resetWorldState)およびガラス衝撃固定プールを実装
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
+ *   - [v2.0] 4本蛍光灯の個別制御状態(lampPattern / lampStates[4] / lampBurnedOut[4] / lampSeqFiredCount)を worldState へ追加（固定長配列インプレース更新）
+ *   - [v2.0] フロア到着・リセット時の4本蛍光灯インプレース初期化関数 resetFloorLamps() および resetWorldState() での一元パージ対応を追加
+ *   - [v2.0] 奥行きに応じた局所輝度を算出する sampleLampLightAtDepth(depth) を追加（最低視認下限0.22保証・NaN防護）
+ *   - [v1.0] (Initial Modular Architecture - Phase 2)
+ *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 1共有状態モジュールを新規作成
+ *            - 仮想時計(simTimeMs)・セッション世代管理(sessionId)・開始待機ガード(isWaitingStart)を実装
+ *            - 配列インプレース更新原則と事前確保ワークバッファ(GC根絶・強参照解放)を実装
+ *            - 単一状態パージ関数(resetWorldState)およびガラス衝撃固定プールを実装
  *
  * 責務：全モジュールが参照する共有ゲーム状態の保持、仮想時計・セッション管理、GCゼロ化バッファ、および一元リセット処理
  */
@@ -13,9 +18,13 @@
 import {
     GAME_CONFIG,
     GAME_STATE,
+    LAMP_DEPTHS,
+    LAMP_PATTERN,
     LIGHT_MODE,
-    TIMING
-} from './constants.js?v=1';
+    TIMING,
+    clamp,
+    lerp
+} from './constants.js?v=2';
 
 /** ガラス衝撃エフェクトの事前確保プール上限（1フロア内での最大記録数） */
 const MAX_GLASS_IMPACTS = 12;
@@ -105,9 +114,16 @@ export const worldState = {
     movingElapsed: 0,
     shaftScrollY: 0,
 
-    /** 照明・シェイク・心拍・演出パラメータ */
+    /** 照明・4本蛍光灯個別制御・シェイク・心拍・演出パラメータ */
     lightMode: LIGHT_MODE.NORMAL,
     lightIntensity: 1.0,
+    lampPattern: LAMP_PATTERN.ALL_ON,
+    /** 4本蛍光灯の個別現在輝度（0:手前 → 3:最奥／インプレース更新厳守） */
+    lampStates: [1, 1, 1, 1],
+    /** 4本蛍光灯の球切れ済みフラグ（順次消灯・通過消灯の重複発火防止／インプレース更新厳守） */
+    lampBurnedOut: [false, false, false, false],
+    /** 順次消灯（sequentialOut）の発火済みステップ数 */
+    lampSeqFiredCount: 0,
     shakeTime: 0,
     shakeMagnitude: 0,
     heartbeatTimer: 0,
@@ -141,6 +157,79 @@ export const worldState = {
         pendingModal: ''
     }
 };
+
+/**
+ * 4本蛍光灯の個別状態を指定パターンでインプレース初期化する（各階到着時・一元リセット時用）
+ * @param {string} [pattern=LAMP_PATTERN.ALL_ON]
+ */
+export function resetFloorLamps(pattern = LAMP_PATTERN.ALL_ON) {
+    const resolved = pattern || LAMP_PATTERN.ALL_ON;
+    worldState.lampPattern = resolved;
+    worldState.lampSeqFiredCount = 0;
+
+    const states = worldState.lampStates;
+    const burned = worldState.lampBurnedOut;
+
+    for (let i = 0; i < 4; i++) {
+        states[i] = 1;
+        burned[i] = false;
+    }
+
+    if (resolved === LAMP_PATTERN.FAR_OUT) {
+        // 奥2本（index 2, 3）が最初から消灯
+        states[2] = 0;
+        states[3] = 0;
+        burned[2] = true;
+        burned[3] = true;
+    } else if (resolved === LAMP_PATTERN.MID_DEAD) {
+        // 中手前（index 1）が球切れ
+        states[0] = 0.95;
+        states[1] = 0.08;
+        states[2] = 0.85;
+        states[3] = 0.85;
+        burned[1] = true;
+    } else if (resolved === LAMP_PATTERN.SINGLE_FLICKER) {
+        // 3本が薄暗く、1本（index 1）だけ不安定に明滅
+        states[0] = 0.42;
+        states[1] = 0.9;
+        states[2] = 0.35;
+        states[3] = 0.25;
+    }
+}
+
+/**
+ * 指定奥行き(depth: 0..1)における4本蛍光灯の局所輝度係数を算出する
+ * - 隣接する蛍光灯間を線形補間し、全体照明(lightIntensity)と乗算
+ * - 真っ暗で見えない理不尽を防ぐため最低視認下限 0.22 を保証
+ * @param {number} depth
+ * @returns {number} 0.22 .. 1.0
+ */
+export function sampleLampLightAtDepth(depth) {
+    const states = worldState.lampStates;
+    const d = clamp(depth, 0, 1);
+
+    let localLamp = 1.0;
+    if (d <= LAMP_DEPTHS[0]) {
+        localLamp = states[0];
+    } else if (d >= LAMP_DEPTHS[3]) {
+        localLamp = states[3];
+    } else {
+        for (let i = 0; i < 3; i++) {
+            const d0 = LAMP_DEPTHS[i];
+            const d1 = LAMP_DEPTHS[i + 1];
+            if (d >= d0 && d <= d1) {
+                const span = d1 - d0;
+                const t = span > 0 ? (d - d0) / span : 0;
+                localLamp = lerp(states[i], states[i + 1], t);
+                break;
+            }
+        }
+    }
+
+    const baseLight = clamp(worldState.lightIntensity, 0.12, 1.0);
+    const combined = clamp(localLamp, 0.08, 1.0) * baseLight;
+    return clamp(combined, 0.22, 1.0);
+}
 
 /**
  * ガラス衝撃プールを全確保配列基準で冪等クリアする（設計書 第5章 5.1 準拠）
@@ -263,6 +352,7 @@ export function resetWorldState(nextState = GAME_STATE.TITLE) {
 
     worldState.lightMode = LIGHT_MODE.NORMAL;
     worldState.lightIntensity = 1.0;
+    resetFloorLamps(LAMP_PATTERN.ALL_ON);
     worldState.shakeTime = 0;
     worldState.shakeMagnitude = 0;
     worldState.heartbeatTimer = 0;

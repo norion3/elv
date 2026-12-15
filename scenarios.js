@@ -1,21 +1,31 @@
 /**
  * scenarios.js
- * @version v1.0 (Initial Modular Architecture - Phase 4)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 4)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)準拠のTier 2シナリオモジュールを新規作成
- *   - 50階→1階の全20停車階・合計15人生存者保証のシナリオ生成ロジック(generateRunScenarios)を実装
- *   - 一般人6種の外見スタイル定義(HUMAN_STYLES)および左右6枚部屋ドアへのランダム割り当てを独立化
- *   - 全エンティティへの明示フラグ(isMonster / isHuman)刻印とNaN防護を実装
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
+ *   - [v2.0] 新化け物3種(hatWoman / spiralMimic / splitShadow)をシナリオへ組み込み、全20停車階・合計15人生存者保証と1周での全8種登場を両立
+ *   - [v2.0] 各停車階へ4本蛍光灯パターン(lampPattern：allOn / farOut / midDead / sequentialOut / passOut / singleFlicker)を追加
+ *   - [v2.0] 誰も出ない部屋ドアが勝手に開閉するフェイントイベント(doorFeints)と、実出現ドアとの重複を物理排除する安全解決ヘルパー(buildSafeDoorFeints)を実装
+ *   - [v2.0] 各エンティティへガラス挙動(glassBehavior：bang/stare)・静見守り音済みフラグ(stareSoundPlayed)・固有予兆音タイマー(cueTimer)・顔裂け進行度(splitAmount)を追加
+ *   - [v1.0] (Initial Modular Architecture - Phase 4)
+ *            - GRAVITYマスター設計書(v5.2.0)準拠のTier 2シナリオモジュールを新規作成
+ *            - 50階→1階の全20停車階・合計15人生存者保証のシナリオ生成ロジック(generateRunScenarios)を実装
+ *            - 一般人6種の外見スタイル定義(HUMAN_STYLES)および左右6枚部屋ドアへのランダム割り当てを独立化
+ *            - 全エンティティへの明示フラグ(isMonster / isHuman)刻印とNaN防護を実装
  *
- * 責務：停車フロア構成・生存者＆化け物の出現タイミング・速度・ドア割り当て・一般人外見パターンの管理
+ * 責務：停車フロア構成・生存者＆化け物の出現タイミング・速度・ドア割り当て・電灯パターン・ドアフェイント・一般人外見パターンの管理
  */
 
 import {
     ENTITY_KIND,
     GAME_CONFIG,
+    GLASS_BEHAVIOR,
+    LAMP_PATTERN,
     LIGHT_MODE,
-    SIDE_DOOR_CONFIG
-} from './constants.js?v=1';
+    MONSTER_GLASS_BEHAVIOR,
+    SIDE_DOOR_CONFIG,
+    SIDE_DOOR_DRAW_ORDER
+} from './constants.js?v=2';
 
 /**
  * 一般人の外見・役職バリエーション（リプレイごとの視覚的変化用）
@@ -28,6 +38,16 @@ export const HUMAN_STYLES = Object.freeze([
     Object.freeze({ role: 'コートの女性', coat: '#6b5344', shirt: '#e5ddd5', skin: '#edd0bc', hair: '#2d201a', hairType: 'long' }),
     Object.freeze({ role: 'パーカーの青年', coat: '#3c4d5e', shirt: '#8b9cad', skin: '#e2bfa3', hair: '#25211e', hairType: 'short' })
 ]);
+
+/** 左右反転ドア対応マップ（実出現ドアの逆側へフェイントを配置する用） */
+const OPPOSITE_DOOR_MAP = Object.freeze({
+    leftNear: 'rightNear',
+    rightNear: 'leftNear',
+    leftMid: 'rightMid',
+    rightMid: 'leftMid',
+    leftFar: 'rightFar',
+    rightFar: 'leftFar'
+});
 
 /**
  * 配列からランダムに1要素を選ぶヘルパー
@@ -65,27 +85,89 @@ function shuffleCopy(arr) {
 }
 
 /**
+ * 実出現エンティティが使用する部屋ドア集合と絶対に衝突しないフェイント配列を構築する
+ * @param {Array<object>|undefined} rawFeints
+ * @param {Array<object>} spawns
+ * @returns {Array<object>}
+ */
+function buildSafeDoorFeints(rawFeints, spawns) {
+    if (!Array.isArray(rawFeints) || rawFeints.length === 0) {
+        return [];
+    }
+
+    // この階で実際にエンティティが出るドアを収集（衝突厳禁）
+    const occupiedDoors = new Set();
+    for (let i = 0; i < spawns.length; i++) {
+        const src = spawns[i].source;
+        if (SIDE_DOOR_CONFIG[src]) {
+            occupiedDoors.add(src);
+        }
+    }
+
+    const resolved = [];
+    for (let i = 0; i < rawFeints.length; i++) {
+        const f = rawFeints[i];
+        let doorKey = f.door;
+
+        // 指定ドアが実出現ドアと重なっている場合は逆側 → 未使用ドアの順で安全回避
+        if (!SIDE_DOOR_CONFIG[doorKey] || occupiedDoors.has(doorKey)) {
+            const opp = OPPOSITE_DOOR_MAP[doorKey];
+            if (opp && !occupiedDoors.has(opp)) {
+                doorKey = opp;
+            } else {
+                doorKey = null;
+                for (let k = 0; k < SIDE_DOOR_DRAW_ORDER.length; k++) {
+                    const candidate = SIDE_DOOR_DRAW_ORDER[k];
+                    if (!occupiedDoors.has(candidate)) {
+                        doorKey = candidate;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!doorKey) continue;
+
+        resolved.push({
+            door: doorKey,
+            startTime: Number.isFinite(f.startTime) ? f.startTime : 0.6,
+            holdSec: Number.isFinite(f.holdSec) ? f.holdSec : 0.4,
+            peakOpen: Number.isFinite(f.peakOpen) ? f.peakOpen : 0.62,
+            slam: Boolean(f.slam),
+            phase: 'idle', // 'idle' | 'opening' | 'holding' | 'closing' | 'done'
+            timer: 0
+        });
+    }
+
+    return resolved;
+}
+
+/**
  * 1プレイ分の停車フロアシナリオ群（50階→1階・全20停車階）を生成する
  * - どのシャッフル結果でも必ず合計15人の人間が出現する構成
  *   序盤（固定4階）：3人 ／ 中盤（シャッフル12階）：8人 ／ 終盤（シャッフル3階＋最終階）：4人
+ * - 全8種の化け物（現行5種＋新3種）が1周で漏れなく登場
  * - 全化け物の速度は「見極めてから確実に閉めれば間に合う」適正バランス
- * - 左右6枚のどの部屋ドアから出てくるかリプレイ毎に変化する
+ * - 左右6枚のどの部屋ドアから出てくるかリプレイ毎に変化し、空きドアのフェイント開閉も安全連動
  * @returns {Array<object>}
  */
 export function generateRunScenarios() {
-    // 序盤（固定順4階・合計人間：3人）— ルール・ガラス衝突・チェイス・奥の部屋ドアを順に体感
+    // 序盤（固定順4階・合計人間：3人）— ルール・奥消灯・チェイス・ドアフェイントを順に自然学習
+    const early4Door = pickRandom(['leftFar', 'rightFar']);
     const earlyPool = [
         // 1: 基本の人間1人
         {
             lightMode: LIGHT_MODE.NORMAL,
+            lampPattern: LAMP_PATTERN.ALL_ON,
             note: '廊下の奥から走ってきた人間',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.2, speed: 0.22, lane: 0.02 }
             ]
         },
-        // 2: 背の高い化け物（落ち着いて閉めればガラスに激突する演出を体感）
+        // 2: 背の高い化け物（奥2本消灯＋静かにガラスで見守る演出を体感）
         {
             lightMode: LIGHT_MODE.FLICKER,
+            lampPattern: LAMP_PATTERN.FAR_OUT,
             note: '背の高い化け物',
             spawns: [
                 { kind: ENTITY_KIND.TALL, source: 'far', delay: 0.15, speed: 0.19, lane: -0.04 }
@@ -94,27 +176,39 @@ export function generateRunScenarios() {
         // 3: 化け物に追われてくる人間（人間乗車後に約1.8秒の閉鎖猶予）
         {
             lightMode: LIGHT_MODE.NORMAL,
+            lampPattern: LAMP_PATTERN.ALL_ON,
             note: '化け物に追われてきた人間',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.25, lane: -0.08 },
                 { kind: ENTITY_KIND.CRAWLER, source: 'far', delay: 2.15, speed: 0.25, lane: 0.08 }
             ]
         },
-        // 4: 誰もいないと思わせて奥の部屋から遅れて出る人間
+        // 4: 誰もいないと思わせて逆側の空きドアがチラ開き→奥の部屋から遅れて出る人間
         {
             lightMode: LIGHT_MODE.DIM,
+            lampPattern: LAMP_PATTERN.ALL_ON,
             note: '奥の部屋から遅れて出た人間',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: pickRandom(['leftFar', 'rightFar']), delay: 1.35, speed: 0.22 }
+                { kind: ENTITY_KIND.HUMAN, source: early4Door, delay: 1.35, speed: 0.22 }
+            ],
+            doorFeints: [
+                { door: OPPOSITE_DOOR_MAP[early4Door], startTime: 0.55, holdSec: 0.35, peakOpen: 0.55, slam: true }
             ]
         }
     ];
 
-    // 中盤プール（シャッフル12階・合計人間：8人）
+    // 中盤プール（シャッフル12階・合計人間：8人／新化け物3種すべて登場）
+    const mid10HumanDoor = pickRandom(['leftMid', 'rightMid']);
+    const mid11Door = pickRandom(['leftFar', 'rightFar']);
+    const mid12SecondDoor = pickRandom(['leftNear', 'rightMid']);
+    const mid15Door = pickRandom(['leftFar', 'rightFar']);
+    const mid16Door = pickRandom(['leftMid', 'rightMid']);
+
     const midPool = [
-        // 5: 擬態（変貌後に約1.8秒以上の判断猶予）
+        // 5: 擬態（中央球切れ地帯を抜けるタイミングで変貌・変貌後約1.8秒以上の判断猶予）
         {
             lightMode: LIGHT_MODE.NORMAL,
+            lampPattern: LAMP_PATTERN.MID_DEAD,
             note: '人間に化けた化け物',
             spawns: [
                 { kind: ENTITY_KIND.MIMIC, source: 'far', delay: 0.2, speed: 0.19, lane: 0.0, revealDepth: 0.52 }
@@ -123,64 +217,83 @@ export function generateRunScenarios() {
         // 6: 2人連続で走ってくる人間
         {
             lightMode: LIGHT_MODE.NORMAL,
+            lampPattern: LAMP_PATTERN.ALL_ON,
             note: '2人連続で走ってきた人間',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.15, speed: 0.24, lane: -0.14 },
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 1.35, speed: 0.23, lane: 0.14 }
             ]
         },
-        // 7: 誰もいない不気味なフェイク階
+        // 7: 誰もいないフェイク階（奥→中→手前のポルターガイスト開閉＋順次消灯）
         {
             lightMode: LIGHT_MODE.FLICKER,
+            lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
             note: '誰もいない階',
-            spawns: []
+            spawns: [],
+            doorFeints: [
+                { door: 'leftFar', startTime: 0.55, holdSec: 0.35, peakOpen: 0.65, slam: true },
+                { door: 'rightMid', startTime: 1.45, holdSec: 0.40, peakOpen: 0.72, slam: true },
+                { door: 'leftNear', startTime: 2.35, holdSec: 0.32, peakOpen: 0.58, slam: true }
+            ]
         },
-        // 8: 天井を這う化け物
+        // 8: 天井を這う化け物（奥2本消灯の暗がりから這い出る）
         {
             lightMode: LIGHT_MODE.DIM,
+            lampPattern: LAMP_PATTERN.FAR_OUT,
             note: '天井を這う化け物',
             spawns: [
                 { kind: ENTITY_KIND.CEILING, source: 'far', delay: 0.25, speed: 0.21, lane: 0.0 }
             ]
         },
-        // 9: 看護師＋背後から赤い服の化け物
+        // 9: 看護師＋背後から赤い服の化け物（化け物通過に合わせて電灯が後ろからパチッと切れる）
         {
             lightMode: LIGHT_MODE.FLICKER,
+            lampPattern: LAMP_PATTERN.PASS_OUT,
             note: '赤い服の化け物に追われる人間',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.25, lane: 0.05, forcedStyleIdx: 1 },
                 { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.05, speed: 0.24, lane: -0.05 }
             ]
         },
-        // 10: 中ほどの部屋から人間＋奥から背の高い化け物
+        // 10: 中ほどの部屋から人間＋奥から白い帽子の化け物（新種①：ポ…ポ…音＆静かに見守る）
         {
             lightMode: LIGHT_MODE.NORMAL,
-            note: '横の部屋から出た人間',
+            lampPattern: LAMP_PATTERN.SINGLE_FLICKER,
+            note: '横の部屋から出た人間と白い帽子の化け物',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: pickRandom(['leftMid', 'rightMid']), delay: 0.7, speed: 0.23 },
-                { kind: ENTITY_KIND.TALL, source: 'far', delay: 1.55, speed: 0.20, lane: 0.0 }
+                { kind: ENTITY_KIND.HUMAN, source: mid10HumanDoor, delay: 0.7, speed: 0.23 },
+                { kind: ENTITY_KIND.HAT_WOMAN, source: 'far', delay: 1.55, speed: 0.19, lane: 0.0 }
+            ],
+            doorFeints: [
+                { door: OPPOSITE_DOOR_MAP[mid10HumanDoor], startTime: 0.35, holdSec: 0.28, peakOpen: 0.48, slam: true }
             ]
         },
-        // 11: 奥の部屋から擬態が出てくる罠
+        // 11: 奥の部屋から顔が渦の化け物（新種②：擬態第2系統・中央球切れ）
         {
             lightMode: LIGHT_MODE.DIM,
-            note: '奥の部屋から出た化け物',
+            lampPattern: LAMP_PATTERN.MID_DEAD,
+            note: '奥の部屋から出た顔が渦の化け物',
             spawns: [
-                { kind: ENTITY_KIND.MIMIC, source: pickRandom(['leftFar', 'rightFar']), delay: 0.65, speed: 0.19, revealDepth: 0.50 }
+                { kind: ENTITY_KIND.SPIRAL_MIMIC, source: mid11Door, delay: 0.65, speed: 0.19, revealDepth: 0.52 }
             ]
         },
-        // 12: 奥の人間1人＋遅れて横の部屋からもう1人
+        // 12: 奥の人間1人＋遅れて横の部屋からもう1人（別ドアのフェイント1回）
         {
             lightMode: LIGHT_MODE.NORMAL,
+            lampPattern: LAMP_PATTERN.ALL_ON,
             note: '奥の人間と横の部屋から出た人間',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.15, speed: 0.23, lane: 0.08 },
-                { kind: ENTITY_KIND.HUMAN, source: pickRandom(['leftNear', 'rightMid']), delay: 2.1, speed: 0.21 }
+                { kind: ENTITY_KIND.HUMAN, source: mid12SecondDoor, delay: 2.1, speed: 0.21 }
+            ],
+            doorFeints: [
+                { door: OPPOSITE_DOOR_MAP[mid12SecondDoor], startTime: 1.15, holdSec: 0.30, peakOpen: 0.52, slam: true }
             ]
         },
-        // 13: 赤色非常灯の中で這い寄る化け物
+        // 13: 赤色非常灯の中で這い寄る化け物（通過消灯）
         {
             lightMode: LIGHT_MODE.RED_EMERGENCY,
+            lampPattern: LAMP_PATTERN.PASS_OUT,
             note: '這い寄る化け物',
             spawns: [
                 { kind: ENTITY_KIND.CRAWLER, source: 'far', delay: 0.15, speed: 0.27, lane: 0.0 }
@@ -189,35 +302,50 @@ export function generateRunScenarios() {
         // 14: 人間の後ろから擬態が紛れ込む
         {
             lightMode: LIGHT_MODE.FLICKER,
+            lampPattern: LAMP_PATTERN.SINGLE_FLICKER,
             note: '人間の後ろに紛れた化け物',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.15, speed: 0.25, lane: -0.12 },
                 { kind: ENTITY_KIND.MIMIC, source: 'far', delay: 1.95, speed: 0.20, lane: 0.12, revealDepth: 0.52 }
             ]
         },
-        // 15: 奥の部屋から赤い服の化け物
+        // 15: 奥の部屋から顔が裂ける化け物（新種③：奥消灯＋逆側ドアチラ開きフェイント）
         {
             lightMode: LIGHT_MODE.DIM,
-            note: '奥の部屋から出た赤い服の化け物',
+            lampPattern: LAMP_PATTERN.FAR_OUT,
+            note: '奥の部屋から出た顔が裂ける化け物',
             spawns: [
-                { kind: ENTITY_KIND.GHOST, source: pickRandom(['leftFar', 'rightFar']), delay: 1.15, speed: 0.24 }
+                { kind: ENTITY_KIND.SPLIT_SHADOW, source: mid15Door, delay: 0.85, speed: 0.23 }
+            ],
+            doorFeints: [
+                { door: OPPOSITE_DOOR_MAP[mid15Door], startTime: 0.35, holdSec: 0.34, peakOpen: 0.56, slam: true }
             ]
         },
-        // 16: 非常灯フロアで横の部屋から人間1人
+        // 16: 非常灯フロアで順次消灯＆逆側フェイントの中、横の部屋から人間1人
         {
             lightMode: LIGHT_MODE.RED_EMERGENCY,
+            lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
             note: '赤い灯りの中、横の部屋から出た人間',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: pickRandom(['leftMid', 'rightMid']), delay: 0.55, speed: 0.22 }
+                { kind: ENTITY_KIND.HUMAN, source: mid16Door, delay: 0.55, speed: 0.22 }
+            ],
+            doorFeints: [
+                { door: OPPOSITE_DOOR_MAP[mid16Door], startTime: 1.45, holdSec: 0.38, peakOpen: 0.64, slam: true }
             ]
         }
     ];
 
     // 終盤プール（3階シャッフル＋最終階固定・合計人間：4人 → 総合計 15人）
+    const late18Door = pickRandom(['leftFar', 'rightFar']);
+    const late18Kind = pickRandom([ENTITY_KIND.MIMIC, ENTITY_KIND.SPIRAL_MIMIC]);
+    const late19Door = pickRandom(['leftFar', 'rightFar']);
+    const late19FeintDoor = OPPOSITE_DOOR_MAP[late19Door];
+
     const lateShuffledPool = [
         // 17: 2人の人間＋天井の化け物
         {
             lightMode: LIGHT_MODE.FLICKER,
+            lampPattern: LAMP_PATTERN.SINGLE_FLICKER,
             note: '2人の人間と天井の化け物',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: pickRandom(['leftMid', 'rightMid']), delay: 0.15, speed: 0.23 },
@@ -225,32 +353,48 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.CEILING, source: 'far', delay: 2.75, speed: 0.24, lane: 0.0 }
             ]
         },
-        // 18: 暗闇点滅の中で奥の部屋から出る擬態
+        // 18: 暗闇点滅＋順次消灯の中で奥の部屋から出る擬態／渦顔
         {
             lightMode: LIGHT_MODE.BLACKOUT_FLICKER,
-            note: '暗闇の中で化けていた化け物',
+            lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
+            note: late18Kind === ENTITY_KIND.SPIRAL_MIMIC
+                ? '暗闇の中で顔が渦に変わった化け物'
+                : '暗闇の中で化けていた化け物',
             spawns: [
-                { kind: ENTITY_KIND.MIMIC, source: pickRandom(['leftFar', 'rightFar']), delay: 0.25, speed: 0.19, revealDepth: 0.52 }
+                { kind: late18Kind, source: late18Door, delay: 0.25, speed: 0.19, revealDepth: 0.52 }
+            ],
+            doorFeints: [
+                { door: OPPOSITE_DOOR_MAP[late18Door], startTime: 0.90, holdSec: 0.32, peakOpen: 0.60, slam: true }
             ]
         },
-        // 19: 遅れて奥の部屋から出る人間
+        // 19: 奥消灯＋連続ノック風チラ開きフェイントの中、遅れて奥の部屋から出る人間
         {
             lightMode: LIGHT_MODE.DIM,
+            lampPattern: LAMP_PATTERN.FAR_OUT,
             note: '奥の部屋から遅れて出た人間',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: pickRandom(['leftFar', 'rightFar']), delay: 1.65, speed: 0.23 }
+                { kind: ENTITY_KIND.HUMAN, source: late19Door, delay: 1.65, speed: 0.23 }
+            ],
+            doorFeints: [
+                { door: late19FeintDoor, startTime: 0.45, holdSec: 0.22, peakOpen: 0.44, slam: false },
+                { door: late19FeintDoor, startTime: 1.05, holdSec: 0.28, peakOpen: 0.62, slam: true }
             ]
         }
     ];
 
-    // 20: 最終階（2F）固定 — 最後の人間と2体の迫る化け物
+    // 20: 最終階（2F）固定 — 最後の人間と2体の迫る化け物（通過消灯＋別ドアフェイント）
+    const finalCrawlerDoor = pickRandom(['leftFar', 'rightFar']);
     const finalStage = {
         lightMode: LIGHT_MODE.RED_EMERGENCY,
+        lampPattern: LAMP_PATTERN.PASS_OUT,
         note: '最後の人間と迫る化け物',
         spawns: [
             { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.26, lane: 0.0 },
             { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.05, speed: 0.26, lane: -0.14 },
-            { kind: ENTITY_KIND.CRAWLER, source: pickRandom(['leftFar', 'rightFar']), delay: 2.35, speed: 0.27 }
+            { kind: ENTITY_KIND.CRAWLER, source: finalCrawlerDoor, delay: 2.35, speed: 0.27 }
+        ],
+        doorFeints: [
+            { door: OPPOSITE_DOOR_MAP[finalCrawlerDoor], startTime: 1.35, holdSec: 0.30, peakOpen: 0.58, slam: true }
         ]
     };
 
@@ -285,12 +429,16 @@ export function generateRunScenarios() {
             const startDepth = doorCfg ? doorCfg.spawnDepth : 1.0;
             const startLane = doorCfg ? doorCfg.lane : (Number.isFinite(sp.lane) ? sp.lane : 0);
             const targetLane = doorCfg ? doorCfg.targetLane : (Number.isFinite(sp.lane) ? sp.lane : 0);
+            const glassBehavior = isMonster
+                ? (MONSTER_GLASS_BEHAVIOR[sp.kind] || GLASS_BEHAVIOR.BANG)
+                : GLASS_BEHAVIOR.BANG;
 
             entities[eIdx] = {
                 id: `${floorNum}-${eIdx}`,
                 kind: sp.kind,
                 isHuman,
                 isMonster,
+                glassBehavior,
                 source: sp.source,
                 delay: Number.isFinite(sp.delay) ? sp.delay : 0,
                 spawned: false,
@@ -304,9 +452,12 @@ export function generateRunScenarios() {
                 revealTimer: 0,
                 phase: Math.random() * Math.PI * 2,
                 stepAccum: 0,
+                cueTimer: 0.35 + Math.random() * 0.30,
+                splitAmount: 0,
                 entered: false,
                 hitGlass: false,
                 hitGlassTime: 0,
+                stareSoundPlayed: false,
                 bangAccum: 0,
                 glitchTimer: 0
             };
@@ -315,10 +466,12 @@ export function generateRunScenarios() {
         scenarios[idx] = {
             floor: floorNum,
             lightMode: tpl.lightMode,
+            lampPattern: tpl.lampPattern || LAMP_PATTERN.ALL_ON,
             note: tpl.note,
             entities,
             totalHumans: totalHumansOnFloor,
             rescuedOnFloor: 0,
+            doorFeints: buildSafeDoorFeints(tpl.doorFeints, tpl.spawns),
             doorStates: {
                 leftNear: 0,
                 rightNear: 0,

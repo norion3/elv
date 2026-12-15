@@ -1,8 +1,10 @@
 /**
  * dom_ui.js
- * @version v1.1 (Start Screen Single-Line Message Update - Phase 2)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 8)
  * @changes
- *   - [v1.1] 開始画面(#title-card)の3行ルール文を1行収容＆誤解防止の案Aへ更新（複数体出現・乗せたら終了を明記）
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js の参照を ?v=2 へ更新し、新化け物3種(hatWoman / spiralMimic / splitShadow)のゲームオーバー名称・固有ヒントを連携反映（開始画面v1.1の案Aはそのまま維持）
+ *   - [v1.1] (Start Screen Single-Line Message Update - Phase 2)
+ *            - 開始画面(#title-card)の3行ルール文を1行収容＆誤解防止の案Aへ更新（複数体出現・乗せたら終了を明記）
  *   - [v1.0] (Initial Modular Architecture - Phase 9)
  *            - GRAVITYマスター設計書(v5.2.0)第7章準拠のTier 4 DOM構築・UI同期・画面自動調節モジュールを新規作成
  *            - 全UIアイコン(音量ON/OFF・下向き矢印・人物・閉ボタン三角矢印)を絵文字不使用のインラインSVGで自前描画
@@ -21,14 +23,14 @@ import {
     TIMING,
     clamp,
     escapeHTML
-} from './constants.js?v=1';
+} from './constants.js?v=2';
 
 import {
     worldState,
     requestRedraw
-} from './world_state.js?v=1';
+} from './world_state.js?v=2';
 
-import { audioEngine } from './audio.js?v=1';
+import { audioEngine } from './audio.js?v=2';
 
 /**
  * ============================================================================

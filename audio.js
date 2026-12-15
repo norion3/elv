@@ -1,12 +1,18 @@
 /**
  * audio.js
- * @version v1.0 (Initial Modular Architecture - Phase 3)
+ * @version v2.0 (5-Axis Horror Expansion - Phase 3)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)第6章準拠のWeb Audio API動的音響エンジンを新規作成
- *   - 音デフォルトOFF必須(AudioContext未生成起動)・停止中(suspended/interrupted)発音完全遮断を実装
- *   - 画面切替→復帰時の強制ハード初期化(2段キャプチャ)＆5経路自動復旧(300msグレース・ゾンビ監視)を実装
- *   - マスターLPF(2.75kHz)＆コンプレッサー・15msフェードミュート・クロック遅延分離・密度減衰＆ダッキングを実装
- *   - 音色調整・拡張しやすいSOUND_RECIPES集約テーブル＆重低音直接レイヤー合成を実装
+ *   - [v2.0] 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新し、JUMPSCARE_STYLE を参照
+ *   - [v2.0] 左右ステレオ定位ヘルパー(_createPanBus：StereoPannerNode非対応時の自動バイパス付き)を追加し、足音・ドア開閉音・ガラス音・固有予兆音をステレオ対応化
+ *   - [v2.0] 停車中フロアの蛍光灯環境ハムループ(startLampHum / setLampHumLevel / stopLampHum)を追加し、stopAllLoops()・離脱復帰ハード初期化へ統合
+ *   - [v2.0] 球切れ破裂音(playLampBurnout)、部屋ドア閉鎖衝撃音(playDoorSlam)、白い帽子固有音(playPopopo)、空間歪み低音(playVoidDrone)、静かな見守り音(playGlassStare)を追加
+ *   - [v2.0] playJumpscare(delaySec, style) を6系統(BITE / BLACKOUT_PEEK / RED_HAIR / SPIRAL_VOID / PALE_SMILE / SPLIT_STATIC)の専用サウンドへ拡張
+ *   - [v1.0] (Initial Modular Architecture - Phase 3)
+ *            - GRAVITYマスター設計書(v5.2.0)第6章準拠のWeb Audio API動的音響エンジンを新規作成
+ *            - 音デフォルトOFF必須(AudioContext未生成起動)・停止中(suspended/interrupted)発音完全遮断を実装
+ *            - 画面切替→復帰時の強制ハード初期化(2段キャプチャ)＆5経路自動復旧(300msグレース・ゾンビ監視)を実装
+ *            - マスターLPF(2.75kHz)＆コンプレッサー・15msフェードミュート・クロック遅延分離・密度減衰＆ダッキングを実装
+ *            - 音色調整・拡張しやすいSOUND_RECIPES集約テーブル＆重低音直接レイヤー合成を実装
  *
  * 責務：全効果音・環境ループ音のリアルタイム波形合成、iPhone WebView音声復旧制御、聴覚保護・音色レシピ管理
  */
@@ -14,8 +20,9 @@
 import {
     AUDIO_CONFIG,
     ENTITY_KIND,
+    JUMPSCARE_STYLE,
     clamp
-} from './constants.js?v=1';
+} from './constants.js?v=2';
 
 /**
  * ============================================================================
@@ -68,6 +75,29 @@ export const SOUND_RECIPES = Object.freeze({
         fadeOutSec: 0.18
     }),
 
+    /** 停車中フロアの蛍光灯バラスト微弱環境ハム（点灯率に連動・全消灯時は無音化） */
+    lampHum: Object.freeze({
+        baseHz: 120,
+        overHz: 240,
+        filterHz: 320,
+        maxGain: 0.028,
+        fadeInSec: 0.16,
+        fadeOutSec: 0.12
+    }),
+
+    /** 蛍光灯の球切れ破裂音（パチッ…放電ノイズ） */
+    lampBurnout: Object.freeze({
+        sparkStartHz: 1850,
+        sparkEndHz: 320,
+        sparkQ: 2.2,
+        sparkGain: 0.24,
+        sparkDur: 0.11,
+        popStartHz: 420,
+        popEndHz: 95,
+        popGain: 0.16,
+        popDur: 0.055
+    }),
+
     /** 階到着時の「チン♪」（わずかに不穏な倍音デチューン） */
     ding: Object.freeze({
         partials: Object.freeze([
@@ -116,6 +146,16 @@ export const SOUND_RECIPES = Object.freeze({
         humanDur: 0.10
     }),
 
+    /** 叩かない化け物がガラス前で静かに静止した瞬間の不協和気配音 */
+    glassStare: Object.freeze({
+        freq1: 118,
+        freq2: 125.5,
+        subHz: 62,
+        filterHz: 340,
+        gain: 0.14,
+        dur: 0.72
+    }),
+
     /** 左右6枚の部屋ドアが開く軋み音 */
     sideDoorCreak: Object.freeze({
         startHz: 315,
@@ -125,6 +165,39 @@ export const SOUND_RECIPES = Object.freeze({
         filterQ: 5.5,
         gain: 0.075,
         dur: 0.30
+    }),
+
+    /** 左右6枚の部屋ドアが勢いよくバタンと閉まる乾いた衝撃音 */
+    doorSlam: Object.freeze({
+        bodyStartHz: 160,
+        bodyEndHz: 58,
+        bodyGain: 0.25,
+        bodyDur: 0.14,
+        frameNoiseHz: 720,
+        frameNoiseQ: 1.8,
+        frameNoiseGain: 0.20,
+        frameNoiseDur: 0.095
+    }),
+
+    /** 白い帽子の化け物（八尺系）の低くくぐもった断続音「ポ…ポ…」 */
+    popopo: Object.freeze({
+        startHz: 192,
+        endHz: 166,
+        overHz: 350,
+        filterHz: 420,
+        filterQ: 4.2,
+        maxGain: 0.19,
+        dur: 0.17
+    }),
+
+    /** 渦顔／顔裂け接近時の空間歪み低周波うなり */
+    voidDrone: Object.freeze({
+        freq1: 86,
+        freq2: 91.5,
+        filterStartHz: 260,
+        filterEndHz: 140,
+        maxGain: 0.13,
+        dur: 0.44
     }),
 
     /** 種別ごとの足音レシピ */
@@ -172,7 +245,7 @@ export const SOUND_RECIPES = Object.freeze({
         dur: 0.14
     }),
 
-    /** 化け物侵入時のジャンプスケア不協和音＋叫びノイズ */
+    /** 化け物侵入時の6系統ジャンプスケア音レシピ */
     jumpscare: Object.freeze({
         clusterHz: Object.freeze([185, 207, 311, 587, 622, 1244]),
         clusterGain: 0.10,
@@ -180,7 +253,36 @@ export const SOUND_RECIPES = Object.freeze({
         noiseEndHz: 420,
         noiseQ: 1.25,
         noiseGain: 0.34,
-        dur: 1.02
+        dur: 1.02,
+
+        /** 停電・覗き込み系(tall / ceiling) */
+        blackoutDroneHz1: 74,
+        blackoutDroneHz2: 79,
+        blackoutDroneGain: 0.24,
+        blackoutSlamDelay: 0.82,
+
+        /** 真紅侵食・黒髪カーテン系(ghost) */
+        redRingHz: 2180,
+        redRingGain: 0.11,
+        redLowHz1: 98,
+        redLowHz2: 105,
+        redLowGain: 0.22,
+
+        /** 渦飲み込み系(spiralMimic) */
+        spiralStartHz: Object.freeze([740, 523, 370, 210]),
+        spiralEndHz: Object.freeze([68, 54, 48, 42]),
+        spiralGain: 0.13,
+
+        /** 青白暗転・ゼロ距離微笑み系(hatWoman) */
+        paleDelays: Object.freeze([0.12, 0.46, 0.78]),
+        paleFreqs: Object.freeze([188, 174, 152]),
+        paleGain: 0.26,
+
+        /** 縦裂け・白ノイズ呑み込み系(splitShadow) */
+        splitNoiseStartHz: 2250,
+        splitNoiseEndHz: 360,
+        splitNoiseGain: 0.38,
+        splitCutDur: 0.68
     }),
 
     /** 1階到達クリア時の安堵コード */
@@ -244,11 +346,18 @@ class ElevatorAudioEngine {
         this._zombieLastWallMs = 0;
         this._zombieLastAudioTime = 0;
 
-        /** 持続ループ音（エレベーター駆動音）のノード管理＆離脱前状態 */
+        /** 持続ループ音1（エレベーター駆動音）のノード管理＆離脱前状態 */
         this._humNodes = null;
         this._humGain = null;
         this._humStopTimer = null;
         this._shouldResumeHum = false;
+
+        /** 持続ループ音2（蛍光灯環境ハム）のノード管理＆離脱前状態 */
+        this._lampHumNodes = null;
+        this._lampHumGain = null;
+        this._lampHumStopTimer = null;
+        this._shouldResumeLampHum = false;
+        this._lampHumLevel = 0;
 
         /** 15msフェードミュート後のsuspendタイマー */
         this._muteSuspendTimer = null;
@@ -257,6 +366,8 @@ class ElevatorAudioEngine {
         this._lastFootstepWallMs = 0;
         this._footstepDensity = 0;
         this._lastImpactWallMs = 0;
+        this._lastBurnoutWallMs = 0;
+        this._lastVoidDroneWallMs = 0;
         this._duckingUntilAudioSec = 0;
     }
 
@@ -300,6 +411,7 @@ class ElevatorAudioEngine {
             this._needsAudioRecovery = false;
             this._pendingTouchendUnlock = false;
             this._shouldResumeHum = false;
+            this._shouldResumeLampHum = false;
             this.stopAllLoops();
             this._fadeOutAndSuspend();
         }
@@ -349,6 +461,8 @@ class ElevatorAudioEngine {
         }
 
         const resumeHumAfter = this._shouldResumeHum || (this._humNodes !== null);
+        const resumeLampAfter = this._shouldResumeLampHum || (this._lampHumNodes !== null);
+        const savedLampLevel = this._lampHumLevel;
         this.stopAllLoops();
 
         // 旧AudioContextは非同期に破棄（awaitせず同期フローを止めない）
@@ -440,10 +554,14 @@ class ElevatorAudioEngine {
                 this._playConfirmSoundDirect(ctx, sfxBus);
             }
 
-            // 離脱前にエレベーター駆動音が鳴っていた場合は安全に再点火
+            // 離脱前に持続ループ音が鳴っていた場合は安全に再点火
             if (resumeHumAfter) {
                 this._shouldResumeHum = false;
                 this._startElevatorHumDirect();
+            }
+            if (resumeLampAfter) {
+                this._shouldResumeLampHum = false;
+                this._startLampHumDirect(savedLampLevel);
             }
 
             return true;
@@ -490,6 +608,27 @@ class ElevatorAudioEngine {
     }
 
     /**
+     * 左右ステレオ定位用の出力先ノードを取得する（StereoPannerNode非対応時は_sfxBusへ自動バイパス）
+     * @param {AudioContext} ctx
+     * @param {number} pan -0.75..0.75
+     * @returns {{ dest: AudioNode, panner: StereoPannerNode|null }}
+     */
+    _createPanBus(ctx, pan) {
+        const clampedPan = clamp(pan, -0.75, 0.75);
+        if (Math.abs(clampedPan) > 0.02 && typeof ctx.createStereoPanner === 'function') {
+            try {
+                const panner = ctx.createStereoPanner();
+                panner.pan.value = clampedPan;
+                panner.connect(this._sfxBus);
+                return { dest: panner, panner };
+            } catch (_) {
+                // 非対応時はモノラルへ安全フォールバック
+            }
+        }
+        return { dest: this._sfxBus, panner: null };
+    }
+
+    /**
      * 音量ONボタン直後の控えめな確認音（ハード初期化直後に直接再生）
      * @param {AudioContext} ctx
      * @param {GainNode} bus
@@ -524,12 +663,15 @@ class ElevatorAudioEngine {
 
     /**
      * ステップ1：離脱検知（visibilitychange(hidden) / pagehide / blur）
-     * - 持続ループ音を即停止・解放
+     * - 持続ループ音（駆動音・蛍光灯ハム）を即停止・解放
      * - soundEnabled === true の場合のみ needsAudioRecovery = true を刻印
      */
     handleAppHidden() {
         if (this._humNodes !== null) {
             this._shouldResumeHum = true;
+        }
+        if (this._lampHumNodes !== null) {
+            this._shouldResumeLampHum = true;
         }
         this.stopAllLoops();
 
@@ -672,7 +814,7 @@ class ElevatorAudioEngine {
      */
 
     /**
-     * すべての持続ループ音を即時停止・ノード参照null解放する
+     * すべての持続ループ音（駆動音・蛍光灯環境ハム）を即時停止・ノード参照null解放する
      */
     stopAllLoops() {
         if (this._humStopTimer !== null) {
@@ -692,6 +834,24 @@ class ElevatorAudioEngine {
         }
         this._humNodes = null;
         this._humGain = null;
+
+        if (this._lampHumStopTimer !== null) {
+            clearTimeout(this._lampHumStopTimer);
+            this._lampHumStopTimer = null;
+        }
+        if (this._lampHumNodes) {
+            const lNodes = this._lampHumNodes;
+            for (let i = 0; i < lNodes.length; i++) {
+                const n = lNodes[i];
+                if (!n) continue;
+                try {
+                    if (typeof n.stop === 'function') n.stop();
+                } catch (_) {}
+            }
+            safeDisconnectAll(lNodes);
+        }
+        this._lampHumNodes = null;
+        this._lampHumGain = null;
     }
 
     /**
@@ -786,7 +946,12 @@ class ElevatorAudioEngine {
     stopElevatorHum() {
         this._shouldResumeHum = false;
         if (!this._humNodes || !this._ctx) {
-            this.stopAllLoops();
+            if (this._humStopTimer !== null) {
+                clearTimeout(this._humStopTimer);
+                this._humStopTimer = null;
+            }
+            this._humNodes = null;
+            this._humGain = null;
             return;
         }
 
@@ -819,6 +984,136 @@ class ElevatorAudioEngine {
         }
         this._humStopTimer = setTimeout(() => {
             this._humStopTimer = null;
+            for (let i = 0; i < nodesToStop.length; i++) {
+                const n = nodesToStop[i];
+                if (!n) continue;
+                try {
+                    if (typeof n.stop === 'function') n.stop();
+                } catch (_) {}
+            }
+            safeDisconnectAll(nodesToStop);
+        }, Math.ceil((r.fadeOutSec + 0.04) * 1000));
+    }
+
+    /**
+     * 停車中フロアの蛍光灯バラスト微弱環境ハムを開始
+     * @param {number} [initialLevel=1.0] 0..1 点灯率
+     */
+    startLampHum(initialLevel = 1.0) {
+        this._lampHumLevel = clamp(initialLevel, 0, 1);
+        this._shouldResumeLampHum = true;
+        if (!this._getPlayableAudio()) return;
+        this._startLampHumDirect(this._lampHumLevel);
+    }
+
+    /**
+     * 内部用：蛍光灯環境ハムループを立ち上げる
+     * @param {number} level 0..1
+     */
+    _startLampHumDirect(level) {
+        const ctx = this._ctx;
+        if (!ctx || !this._loopBus || this._lampHumNodes) return;
+
+        if (this._lampHumStopTimer !== null) {
+            clearTimeout(this._lampHumStopTimer);
+            this._lampHumStopTimer = null;
+        }
+
+        const r = SOUND_RECIPES.lampHum;
+        const targetGain = Math.max(AUDIO_CONFIG.MIN_EXP_GAIN, r.maxGain * clamp(level, 0, 1));
+        try {
+            const t0 = ctx.currentTime;
+            const osc1 = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            const filter = ctx.createBiquadFilter();
+            const gain = ctx.createGain();
+
+            osc1.type = 'square';
+            osc1.frequency.setValueAtTime(r.baseHz, t0);
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(r.overHz, t0);
+
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(r.filterHz, t0);
+            filter.Q.value = 0.8;
+
+            gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            gain.gain.linearRampToValueAtTime(targetGain, t0 + r.fadeInSec);
+
+            osc1.connect(filter);
+            osc2.connect(filter);
+            filter.connect(gain);
+            gain.connect(this._loopBus);
+
+            osc1.start(t0);
+            osc2.start(t0);
+
+            this._lampHumNodes = [osc1, osc2, filter, gain];
+            this._lampHumGain = gain;
+        } catch (_) {
+            this.stopLampHum();
+        }
+    }
+
+    /**
+     * 点灯中の蛍光灯割合に合わせて環境ハム音量を滑らかに更新する（全消灯で無音へ）
+     * @param {number} level 0..1
+     */
+    setLampHumLevel(level) {
+        const clamped = clamp(level, 0, 1);
+        this._lampHumLevel = clamped;
+        const ctx = this._getPlayableAudio();
+        if (!ctx || !this._lampHumGain) return;
+
+        const r = SOUND_RECIPES.lampHum;
+        const target = clamped <= 0.02
+            ? AUDIO_CONFIG.MIN_EXP_GAIN
+            : Math.max(AUDIO_CONFIG.MIN_EXP_GAIN, r.maxGain * clamped);
+        try {
+            const t0 = ctx.currentTime;
+            this._lampHumGain.gain.cancelScheduledValues(t0);
+            this._lampHumGain.gain.setValueAtTime(safeExpVal(this._lampHumGain.gain.value), t0);
+            this._lampHumGain.gain.linearRampToValueAtTime(target, t0 + 0.045);
+        } catch (_) {}
+    }
+
+    /**
+     * 蛍光灯バラスト環境ハムをフェード停止する
+     */
+    stopLampHum() {
+        this._shouldResumeLampHum = false;
+        this._lampHumLevel = 0;
+
+        if (!this._lampHumNodes || !this._ctx) {
+            if (this._lampHumStopTimer !== null) {
+                clearTimeout(this._lampHumStopTimer);
+                this._lampHumStopTimer = null;
+            }
+            this._lampHumNodes = null;
+            this._lampHumGain = null;
+            return;
+        }
+
+        const r = SOUND_RECIPES.lampHum;
+        const nodesToStop = this._lampHumNodes;
+        const gainNode = this._lampHumGain;
+        this._lampHumNodes = null;
+        this._lampHumGain = null;
+
+        try {
+            const t0 = this._ctx.currentTime;
+            if (gainNode) {
+                gainNode.gain.cancelScheduledValues(t0);
+                gainNode.gain.setValueAtTime(safeExpVal(gainNode.gain.value), t0);
+                gainNode.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.fadeOutSec);
+            }
+        } catch (_) {}
+
+        if (this._lampHumStopTimer !== null) {
+            clearTimeout(this._lampHumStopTimer);
+        }
+        this._lampHumStopTimer = setTimeout(() => {
+            this._lampHumStopTimer = null;
             for (let i = 0; i < nodesToStop.length; i++) {
                 const n = nodesToStop[i];
                 if (!n) continue;
@@ -881,6 +1176,57 @@ class ElevatorAudioEngine {
                 nSrc.start(t0);
                 nSrc.stop(t0 + r.clickNoiseDur + 0.01);
             }
+        } catch (_) {}
+    }
+
+    /**
+     * 蛍光灯の球切れ破裂音（パチッ…という短い放電ノイズ＋電気切断音）
+     * @param {number} [delaySec=0]
+     */
+    playLampBurnout(delaySec = 0) {
+        const ctx = this._getPlayableAudio();
+        if (!ctx || !this._sfxBus || !this._noiseBuffer) return;
+
+        const nowWall = performance.now();
+        if (nowWall - this._lastBurnoutWallMs < 75) return;
+        this._lastBurnoutWallMs = nowWall;
+
+        const r = SOUND_RECIPES.lampBurnout;
+        const t0 = ctx.currentTime + Math.max(0, delaySec);
+
+        try {
+            const nSrc = ctx.createBufferSource();
+            nSrc.buffer = this._noiseBuffer;
+            const nFilter = ctx.createBiquadFilter();
+            nFilter.type = 'bandpass';
+            nFilter.frequency.setValueAtTime(r.sparkStartHz, t0);
+            nFilter.frequency.exponentialRampToValueAtTime(r.sparkEndHz, t0 + r.sparkDur);
+            nFilter.Q.value = r.sparkQ;
+
+            const nGain = ctx.createGain();
+            nGain.gain.setValueAtTime(r.sparkGain, t0);
+            nGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.sparkDur);
+
+            nSrc.connect(nFilter);
+            nFilter.connect(nGain);
+            nGain.connect(this._sfxBus);
+            nSrc.onended = () => safeDisconnectAll([nSrc, nFilter, nGain]);
+            nSrc.start(t0);
+            nSrc.stop(t0 + r.sparkDur + 0.015);
+
+            const osc = ctx.createOscillator();
+            const oGain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(r.popStartHz, t0);
+            osc.frequency.exponentialRampToValueAtTime(r.popEndHz, t0 + r.popDur);
+            oGain.gain.setValueAtTime(r.popGain, t0);
+            oGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.popDur);
+
+            osc.connect(oGain);
+            oGain.connect(this._sfxBus);
+            osc.onended = () => safeDisconnectAll([osc, oGain]);
+            osc.start(t0);
+            osc.stop(t0 + r.popDur + 0.015);
         } catch (_) {}
     }
 
@@ -983,13 +1329,14 @@ class ElevatorAudioEngine {
     }
 
     /**
-     * ガラス窓にぶつかる／叩きつける音
+     * ガラス窓にぶつかる／叩きつける音（ステレオ定位対応）
      * - isMonster=true：重低音ボディ＋倍音アタック＋強化ガラス軋みノイズ
      * - isMonster=false：締め出された人間の切ない2連ノック
      * @param {boolean} isMonster
      * @param {number} [delaySec=0]
+     * @param {number} [pan=0]
      */
-    playGlassImpact(isMonster, delaySec = 0) {
+    playGlassImpact(isMonster, delaySec = 0, pan = 0) {
         const ctx = this._getPlayableAudio();
         if (!ctx || !this._sfxBus || !this._noiseBuffer) return;
 
@@ -1003,6 +1350,7 @@ class ElevatorAudioEngine {
         try {
             if (isMonster) {
                 this._triggerDucking(t0, 0.28);
+                const { dest, panner } = this._createPanBus(ctx, pan);
 
                 // レイヤー1：実効低音ボディ（三角波 136Hz → 54Hz）
                 const bodyOsc = ctx.createOscillator();
@@ -1013,8 +1361,8 @@ class ElevatorAudioEngine {
                 bodyGain.gain.setValueAtTime(r.monsterBodyGain, t0);
                 bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.monsterDur);
                 bodyOsc.connect(bodyGain);
-                bodyGain.connect(this._sfxBus);
-                bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain]);
+                bodyGain.connect(dest);
+                bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain, panner]);
                 bodyOsc.start(t0);
                 bodyOsc.stop(t0 + r.monsterDur + 0.03);
 
@@ -1031,7 +1379,7 @@ class ElevatorAudioEngine {
                 overGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.monsterDur * 0.65);
                 overOsc.connect(overFilter);
                 overFilter.connect(overGain);
-                overGain.connect(this._sfxBus);
+                overGain.connect(dest);
                 overOsc.onended = () => safeDisconnectAll([overOsc, overFilter, overGain]);
                 overOsc.start(t0);
                 overOsc.stop(t0 + r.monsterDur * 0.72);
@@ -1049,7 +1397,7 @@ class ElevatorAudioEngine {
                 nGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.monsterDur * 0.85);
                 nSrc.connect(nFilter);
                 nFilter.connect(nGain);
-                nGain.connect(this._sfxBus);
+                nGain.connect(dest);
                 nSrc.onended = () => safeDisconnectAll([nSrc, nFilter, nGain]);
                 nSrc.start(t0);
                 nSrc.stop(t0 + r.monsterDur * 0.9);
@@ -1057,6 +1405,7 @@ class ElevatorAudioEngine {
                 const knocks = r.humanKnockDelays;
                 for (let i = 0; i < knocks.length; i++) {
                     const kt = t0 + knocks[i];
+                    const { dest, panner } = this._createPanBus(ctx, pan);
                     const osc = ctx.createOscillator();
                     const gain = ctx.createGain();
                     osc.type = 'sine';
@@ -1065,8 +1414,8 @@ class ElevatorAudioEngine {
                     gain.gain.setValueAtTime(r.humanGain, kt);
                     gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, kt + r.humanDur);
                     osc.connect(gain);
-                    gain.connect(this._sfxBus);
-                    osc.onended = () => safeDisconnectAll([osc, gain]);
+                    gain.connect(dest);
+                    osc.onended = () => safeDisconnectAll([osc, gain, panner]);
                     osc.start(kt);
                     osc.stop(kt + r.humanDur + 0.02);
                 }
@@ -1075,10 +1424,68 @@ class ElevatorAudioEngine {
     }
 
     /**
-     * 左右6枚の部屋ドアが開くときの軋み音
+     * 叩かない化け物が閉まったガラス窓の向こうで静かに見守り始めた瞬間の不協和気配音
      * @param {number} [delaySec=0]
+     * @param {number} [pan=0]
      */
-    playSideDoorCreak(delaySec = 0) {
+    playGlassStare(delaySec = 0, pan = 0) {
+        const ctx = this._getPlayableAudio();
+        if (!ctx || !this._sfxBus) return;
+        const r = SOUND_RECIPES.glassStare;
+        const t0 = ctx.currentTime + Math.max(0, delaySec);
+        this._triggerDucking(t0, 0.35);
+
+        try {
+            const { dest, panner } = this._createPanBus(ctx, pan);
+            const osc1 = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            const sub = ctx.createOscillator();
+            const filter = ctx.createBiquadFilter();
+            const gain = ctx.createGain();
+
+            osc1.type = 'triangle';
+            osc1.frequency.setValueAtTime(r.freq1, t0);
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(r.freq2, t0);
+            sub.type = 'sine';
+            sub.frequency.setValueAtTime(r.subHz, t0);
+
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(r.filterHz, t0);
+
+            gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            gain.gain.linearRampToValueAtTime(r.gain, t0 + 0.09);
+            gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+
+            osc1.connect(filter);
+            osc2.connect(filter);
+            sub.connect(filter);
+            filter.connect(gain);
+            gain.connect(dest);
+
+            let cleaned = false;
+            const cleanup = () => {
+                if (cleaned) return;
+                cleaned = true;
+                safeDisconnectAll([osc1, osc2, sub, filter, gain, panner]);
+            };
+            osc1.onended = cleanup;
+
+            osc1.start(t0);
+            osc2.start(t0);
+            sub.start(t0);
+            osc1.stop(t0 + r.dur + 0.03);
+            osc2.stop(t0 + r.dur + 0.03);
+            sub.stop(t0 + r.dur + 0.03);
+        } catch (_) {}
+    }
+
+    /**
+     * 左右6枚の部屋ドアが開くときの軋み音（左右ステレオ定位対応）
+     * @param {number} [delaySec=0]
+     * @param {number} [pan=0]
+     */
+    playSideDoorCreak(delaySec = 0, pan = 0) {
         const ctx = this._getPlayableAudio();
         if (!ctx || !this._sfxBus) return;
         const r = SOUND_RECIPES.sideDoorCreak;
@@ -1086,6 +1493,7 @@ class ElevatorAudioEngine {
         const sideFactor = this._getSideGainFactor(t0);
 
         try {
+            const { dest, panner } = this._createPanBus(ctx, pan);
             const osc = ctx.createOscillator();
             const filter = ctx.createBiquadFilter();
             const gain = ctx.createGain();
@@ -1105,20 +1513,189 @@ class ElevatorAudioEngine {
 
             osc.connect(filter);
             filter.connect(gain);
-            gain.connect(this._sfxBus);
-            osc.onended = () => safeDisconnectAll([osc, filter, gain]);
+            gain.connect(dest);
+            osc.onended = () => safeDisconnectAll([osc, filter, gain, panner]);
             osc.start(t0);
             osc.stop(t0 + r.dur + 0.025);
         } catch (_) {}
     }
 
     /**
-     * 接近してくるエンティティの足音（種別・近接度・連続密度指数減衰・ダッキング対応）
+     * 部屋ドアが勢いよくバタンと閉まる乾いた衝撃音（フェイント開閉用・ステレオ定位対応）
+     * @param {number} [delaySec=0]
+     * @param {number} [pan=0]
+     */
+    playDoorSlam(delaySec = 0, pan = 0) {
+        const ctx = this._getPlayableAudio();
+        if (!ctx || !this._sfxBus || !this._noiseBuffer) return;
+        const r = SOUND_RECIPES.doorSlam;
+        const t0 = ctx.currentTime + Math.max(0, delaySec);
+        const sideFactor = this._getSideGainFactor(t0);
+
+        try {
+            const { dest, panner } = this._createPanBus(ctx, pan);
+
+            const bodyOsc = ctx.createOscillator();
+            const bodyGain = ctx.createGain();
+            bodyOsc.type = 'triangle';
+            bodyOsc.frequency.setValueAtTime(r.bodyStartHz, t0);
+            bodyOsc.frequency.exponentialRampToValueAtTime(r.bodyEndHz, t0 + r.bodyDur);
+            bodyGain.gain.setValueAtTime(safeExpVal(r.bodyGain * sideFactor), t0);
+            bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.bodyDur);
+            bodyOsc.connect(bodyGain);
+            bodyGain.connect(dest);
+            bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain, panner]);
+            bodyOsc.start(t0);
+            bodyOsc.stop(t0 + r.bodyDur + 0.02);
+
+            const nSrc = ctx.createBufferSource();
+            nSrc.buffer = this._noiseBuffer;
+            const nFilter = ctx.createBiquadFilter();
+            nFilter.type = 'bandpass';
+            nFilter.frequency.setValueAtTime(r.frameNoiseHz, t0);
+            nFilter.Q.value = r.frameNoiseQ;
+            const nGain = ctx.createGain();
+            nGain.gain.setValueAtTime(safeExpVal(r.frameNoiseGain * sideFactor), t0);
+            nGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.frameNoiseDur);
+            nSrc.connect(nFilter);
+            nFilter.connect(nGain);
+            nGain.connect(dest);
+            nSrc.onended = () => safeDisconnectAll([nSrc, nFilter, nGain]);
+            nSrc.start(t0);
+            nSrc.stop(t0 + r.frameNoiseDur + 0.02);
+        } catch (_) {}
+    }
+
+    /**
+     * 白い帽子の化け物固有の低くくぐもった断続音「ポ…ポ…」（ステレオ定位対応）
+     * @param {number} [proximity=0.5] 0..1
+     * @param {number} [delaySec=0]
+     * @param {number} [pan=0]
+     */
+    playPopopo(proximity = 0.5, delaySec = 0, pan = 0) {
+        const ctx = this._getPlayableAudio();
+        if (!ctx || !this._sfxBus) return;
+        const r = SOUND_RECIPES.popopo;
+        const t0 = ctx.currentTime + Math.max(0, delaySec);
+        const prox = clamp(proximity, 0.05, 1.0);
+        const sideFactor = this._getSideGainFactor(t0);
+        const peakGain = safeExpVal((0.04 + prox * (r.maxGain - 0.04)) * sideFactor);
+
+        try {
+            const { dest, panner } = this._createPanBus(ctx, pan);
+            const osc = ctx.createOscillator();
+            const over = ctx.createOscillator();
+            const filter = ctx.createBiquadFilter();
+            const gain = ctx.createGain();
+
+            const pitchJitter = 0.96 + Math.random() * 0.08;
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(r.startHz * pitchJitter, t0);
+            osc.frequency.exponentialRampToValueAtTime(r.endHz * pitchJitter, t0 + r.dur);
+
+            over.type = 'sine';
+            over.frequency.setValueAtTime(r.overHz * pitchJitter, t0);
+            over.frequency.exponentialRampToValueAtTime(r.endHz * 1.9 * pitchJitter, t0 + r.dur);
+
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(r.filterHz, t0);
+            filter.Q.value = r.filterQ;
+
+            gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.028);
+            gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+
+            osc.connect(filter);
+            over.connect(filter);
+            filter.connect(gain);
+            gain.connect(dest);
+
+            let cleaned = false;
+            const cleanup = () => {
+                if (cleaned) return;
+                cleaned = true;
+                safeDisconnectAll([osc, over, filter, gain, panner]);
+            };
+            osc.onended = cleanup;
+
+            osc.start(t0);
+            over.start(t0);
+            osc.stop(t0 + r.dur + 0.025);
+            over.stop(t0 + r.dur + 0.025);
+        } catch (_) {}
+    }
+
+    /**
+     * 渦顔／顔裂け接近時の空間が歪む低周波うなり（ステレオ定位・クールダウン対応）
+     * @param {number} [proximity=0.5] 0..1
+     * @param {number} [delaySec=0]
+     * @param {number} [pan=0]
+     */
+    playVoidDrone(proximity = 0.5, delaySec = 0, pan = 0) {
+        const ctx = this._getPlayableAudio();
+        if (!ctx || !this._sfxBus) return;
+
+        const nowWall = performance.now();
+        if (nowWall - this._lastVoidDroneWallMs < 260) return;
+        this._lastVoidDroneWallMs = nowWall;
+
+        const r = SOUND_RECIPES.voidDrone;
+        const t0 = ctx.currentTime + Math.max(0, delaySec);
+        const prox = clamp(proximity, 0.05, 1.0);
+        const sideFactor = this._getSideGainFactor(t0);
+        const peakGain = safeExpVal((0.025 + prox * (r.maxGain - 0.025)) * sideFactor);
+
+        try {
+            const { dest, panner } = this._createPanBus(ctx, pan);
+            const osc1 = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            const filter = ctx.createBiquadFilter();
+            const gain = ctx.createGain();
+
+            osc1.type = 'sawtooth';
+            osc1.frequency.setValueAtTime(r.freq1, t0);
+            osc1.frequency.linearRampToValueAtTime(r.freq1 * 0.88, t0 + r.dur);
+
+            osc2.type = 'triangle';
+            osc2.frequency.setValueAtTime(r.freq2, t0);
+            osc2.frequency.linearRampToValueAtTime(r.freq2 * 0.94, t0 + r.dur);
+
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(r.filterStartHz, t0);
+            filter.frequency.exponentialRampToValueAtTime(r.filterEndHz, t0 + r.dur);
+
+            gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.08);
+            gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+
+            osc1.connect(filter);
+            osc2.connect(filter);
+            filter.connect(gain);
+            gain.connect(dest);
+
+            let cleaned = false;
+            const cleanup = () => {
+                if (cleaned) return;
+                cleaned = true;
+                safeDisconnectAll([osc1, osc2, filter, gain, panner]);
+            };
+            osc1.onended = cleanup;
+
+            osc1.start(t0);
+            osc2.start(t0);
+            osc1.stop(t0 + r.dur + 0.03);
+            osc2.stop(t0 + r.dur + 0.03);
+        } catch (_) {}
+    }
+
+    /**
+     * 接近してくるエンティティの足音（種別・近接度・連続密度指数減衰・ダッキング・ステレオ定位対応）
      * @param {string} kind
      * @param {number} proximity 0.0(遠) 〜 1.0(近)
      * @param {number} [delaySec=0]
+     * @param {number} [pan=0]
      */
-    playFootstep(kind, proximity, delaySec = 0) {
+    playFootstep(kind, proximity, delaySec = 0, pan = 0) {
         const ctx = this._getPlayableAudio();
         if (!ctx || !this._sfxBus || !this._noiseBuffer) return;
 
@@ -1138,6 +1715,8 @@ class ElevatorAudioEngine {
         const r = SOUND_RECIPES.footstep;
 
         try {
+            const { dest, panner } = this._createPanBus(ctx, pan);
+
             if (kind === ENTITY_KIND.HUMAN) {
                 const src = ctx.createBufferSource();
                 src.buffer = this._noiseBuffer;
@@ -1151,8 +1730,8 @@ class ElevatorAudioEngine {
 
                 src.connect(filter);
                 filter.connect(gain);
-                gain.connect(this._sfxBus);
-                src.onended = () => safeDisconnectAll([src, filter, gain]);
+                gain.connect(dest);
+                src.onended = () => safeDisconnectAll([src, filter, gain, panner]);
                 src.start(t0);
                 src.stop(t0 + r.humanDur + 0.015);
             } else if (kind === ENTITY_KIND.CRAWLER || kind === ENTITY_KIND.CEILING) {
@@ -1168,8 +1747,8 @@ class ElevatorAudioEngine {
 
                 src.connect(filter);
                 filter.connect(gain);
-                gain.connect(this._sfxBus);
-                src.onended = () => safeDisconnectAll([src, filter, gain]);
+                gain.connect(dest);
+                src.onended = () => safeDisconnectAll([src, filter, gain, panner]);
                 src.start(t0);
                 src.stop(t0 + r.crawlerDur + 0.015);
             } else {
@@ -1182,8 +1761,8 @@ class ElevatorAudioEngine {
                 bodyGain.gain.setValueAtTime(safeExpVal(baseVol * 1.05), t0);
                 bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.heavyDur);
                 bodyOsc.connect(bodyGain);
-                bodyGain.connect(this._sfxBus);
-                bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain]);
+                bodyGain.connect(dest);
+                bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain, panner]);
                 bodyOsc.start(t0);
                 bodyOsc.stop(t0 + r.heavyDur + 0.02);
 
@@ -1195,7 +1774,7 @@ class ElevatorAudioEngine {
                 overGain.gain.setValueAtTime(safeExpVal(baseVol * 0.35), t0);
                 overGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.heavyDur * 0.75);
                 overOsc.connect(overGain);
-                overGain.connect(this._sfxBus);
+                overGain.connect(dest);
                 overOsc.onended = () => safeDisconnectAll([overOsc, overGain]);
                 overOsc.start(t0);
                 overOsc.stop(t0 + r.heavyDur * 0.8);
@@ -1339,10 +1918,11 @@ class ElevatorAudioEngine {
     }
 
     /**
-     * 化け物侵入時のジャンプスケア音
+     * 化け物侵入時の6系統ジャンプスケア音
      * @param {number} [delaySec=0]
+     * @param {string} [style=JUMPSCARE_STYLE.BITE]
      */
-    playJumpscare(delaySec = 0) {
+    playJumpscare(delaySec = 0, style = JUMPSCARE_STYLE.BITE) {
         const ctx = this._getPlayableAudio();
         if (!ctx || !this._sfxBus || !this._noiseBuffer) return;
         const r = SOUND_RECIPES.jumpscare;
@@ -1350,6 +1930,196 @@ class ElevatorAudioEngine {
         this._triggerDucking(t0, r.dur);
 
         try {
+            if (style === JUMPSCARE_STYLE.BLACKOUT_PEEK) {
+                // 2. 停電パチッ音 → 低音ドローン → 最後に重い遮断音
+                this._playBurnoutBurstInternal(ctx, t0);
+
+                const osc1 = ctx.createOscillator();
+                const osc2 = ctx.createOscillator();
+                const filter = ctx.createBiquadFilter();
+                const gain = ctx.createGain();
+                osc1.type = 'sawtooth';
+                osc1.frequency.setValueAtTime(r.blackoutDroneHz1, t0 + 0.06);
+                osc2.type = 'triangle';
+                osc2.frequency.setValueAtTime(r.blackoutDroneHz2, t0 + 0.06);
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(240, t0 + 0.06);
+                filter.frequency.linearRampToValueAtTime(520, t0 + r.blackoutSlamDelay);
+
+                gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.06);
+                gain.gain.linearRampToValueAtTime(r.blackoutDroneGain, t0 + 0.24);
+                gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+
+                osc1.connect(filter);
+                osc2.connect(filter);
+                filter.connect(gain);
+                gain.connect(this._sfxBus);
+                let cleaned = false;
+                const cleanup = () => {
+                    if (cleaned) return;
+                    cleaned = true;
+                    safeDisconnectAll([osc1, osc2, filter, gain]);
+                };
+                osc1.onended = cleanup;
+                osc1.start(t0 + 0.06);
+                osc2.start(t0 + 0.06);
+                osc1.stop(t0 + r.dur + 0.04);
+                osc2.stop(t0 + r.dur + 0.04);
+
+                // 最後に視界を塞ぐ重い遮断音
+                const st = t0 + r.blackoutSlamDelay;
+                const slamOsc = ctx.createOscillator();
+                const slamGain = ctx.createGain();
+                slamOsc.type = 'triangle';
+                slamOsc.frequency.setValueAtTime(140, st);
+                slamOsc.frequency.exponentialRampToValueAtTime(42, st + 0.22);
+                slamGain.gain.setValueAtTime(0.45, st);
+                slamGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + 0.24);
+                slamOsc.connect(slamGain);
+                slamGain.connect(this._sfxBus);
+                slamOsc.onended = () => safeDisconnectAll([slamOsc, slamGain]);
+                slamOsc.start(st);
+                slamOsc.stop(st + 0.26);
+                return;
+            }
+
+            if (style === JUMPSCARE_STYLE.RED_HAIR) {
+                // 3. 高音の耳鳴りキーン音＋うねる低音
+                const ring = ctx.createOscillator();
+                const ringGain = ctx.createGain();
+                ring.type = 'sine';
+                ring.frequency.setValueAtTime(r.redRingHz, t0);
+                ring.frequency.linearRampToValueAtTime(r.redRingHz * 0.94, t0 + r.dur);
+                ringGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+                ringGain.gain.linearRampToValueAtTime(r.redRingGain, t0 + 0.05);
+                ringGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+                ring.connect(ringGain);
+                ringGain.connect(this._sfxBus);
+                ring.onended = () => safeDisconnectAll([ring, ringGain]);
+                ring.start(t0);
+                ring.stop(t0 + r.dur + 0.04);
+
+                const low1 = ctx.createOscillator();
+                const low2 = ctx.createOscillator();
+                const lFilter = ctx.createBiquadFilter();
+                const lGain = ctx.createGain();
+                low1.type = 'sawtooth';
+                low1.frequency.setValueAtTime(r.redLowHz1, t0);
+                low2.type = 'sawtooth';
+                low2.frequency.setValueAtTime(r.redLowHz2, t0);
+                lFilter.type = 'lowpass';
+                lFilter.frequency.setValueAtTime(420, t0);
+                lGain.gain.setValueAtTime(r.redLowGain, t0);
+                lGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+                low1.connect(lFilter);
+                low2.connect(lFilter);
+                lFilter.connect(lGain);
+                lGain.connect(this._sfxBus);
+                let cleaned = false;
+                const cleanup = () => {
+                    if (cleaned) return;
+                    cleaned = true;
+                    safeDisconnectAll([low1, low2, lFilter, lGain]);
+                };
+                low1.onended = cleanup;
+                low1.start(t0);
+                low2.start(t0);
+                low1.stop(t0 + r.dur + 0.04);
+                low2.stop(t0 + r.dur + 0.04);
+                return;
+            }
+
+            if (style === JUMPSCARE_STYLE.SPIRAL_VOID) {
+                // 4. 周波数が螺旋状に沈み込む不協和スイープ音
+                for (let i = 0; i < r.spiralStartHz.length; i++) {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = i % 2 === 0 ? 'sawtooth' : 'triangle';
+                    osc.frequency.setValueAtTime(r.spiralStartHz[i], t0);
+                    osc.frequency.exponentialRampToValueAtTime(r.spiralEndHz[i], t0 + r.dur * 0.94);
+
+                    gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+                    gain.gain.linearRampToValueAtTime(r.spiralGain, t0 + 0.06);
+                    gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+
+                    osc.connect(gain);
+                    gain.connect(this._sfxBus);
+                    osc.onended = () => safeDisconnectAll([osc, gain]);
+                    osc.start(t0);
+                    osc.stop(t0 + r.dur + 0.04);
+                }
+                return;
+            }
+
+            if (style === JUMPSCARE_STYLE.PALE_SMILE) {
+                // 5. 静寂カット → 至近距離の低い「ポ…ポッ…ポ…」
+                for (let i = 0; i < r.paleDelays.length; i++) {
+                    const pt = t0 + r.paleDelays[i];
+                    const osc = ctx.createOscillator();
+                    const filter = ctx.createBiquadFilter();
+                    const gain = ctx.createGain();
+
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(r.paleFreqs[i], pt);
+                    osc.frequency.exponentialRampToValueAtTime(r.paleFreqs[i] * 0.84, pt + 0.20);
+
+                    filter.type = 'bandpass';
+                    filter.frequency.setValueAtTime(360, pt);
+                    filter.Q.value = 3.6;
+
+                    gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, pt);
+                    gain.gain.linearRampToValueAtTime(r.paleGain, pt + 0.025);
+                    gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, pt + 0.22);
+
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this._sfxBus);
+                    osc.onended = () => safeDisconnectAll([osc, filter, gain]);
+                    osc.start(pt);
+                    osc.stop(pt + 0.24);
+                }
+                return;
+            }
+
+            if (style === JUMPSCARE_STYLE.SPLIT_STATIC) {
+                // 6. 裂けるような帯域ノイズ＋急激な無音カット
+                const nSrc = ctx.createBufferSource();
+                nSrc.buffer = this._noiseBuffer;
+                const nFilter = ctx.createBiquadFilter();
+                nFilter.type = 'bandpass';
+                nFilter.frequency.setValueAtTime(r.splitNoiseStartHz, t0);
+                nFilter.frequency.exponentialRampToValueAtTime(r.splitNoiseEndHz, t0 + r.splitCutDur);
+                nFilter.Q.value = 1.6;
+
+                const nGain = ctx.createGain();
+                nGain.gain.setValueAtTime(r.splitNoiseGain, t0);
+                nGain.gain.setValueAtTime(r.splitNoiseGain * 0.85, t0 + r.splitCutDur - 0.03);
+                nGain.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.splitCutDur);
+
+                nSrc.connect(nFilter);
+                nFilter.connect(nGain);
+                nGain.connect(this._sfxBus);
+                nSrc.onended = () => safeDisconnectAll([nSrc, nFilter, nGain]);
+                nSrc.start(t0);
+                nSrc.stop(t0 + r.splitCutDur + 0.02);
+
+                // 低音スプリット衝撃
+                const subOsc = ctx.createOscillator();
+                const subGain = ctx.createGain();
+                subOsc.type = 'sawtooth';
+                subOsc.frequency.setValueAtTime(168, t0);
+                subOsc.frequency.exponentialRampToValueAtTime(48, t0 + 0.28);
+                subGain.gain.setValueAtTime(0.28, t0);
+                subGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.30);
+                subOsc.connect(subGain);
+                subGain.connect(this._sfxBus);
+                subOsc.onended = () => safeDisconnectAll([subOsc, subGain]);
+                subOsc.start(t0);
+                subOsc.stop(t0 + 0.32);
+                return;
+            }
+
+            // 1. デフォルト（BITE：crawler / mimic）：強烈な不協和音クラスター＋叫びノイズ
             for (let i = 0; i < r.clusterHz.length; i++) {
                 const baseF = r.clusterHz[i];
                 const osc = ctx.createOscillator();
@@ -1387,6 +2157,31 @@ class ElevatorAudioEngine {
             nSrc.start(t0);
             nSrc.stop(t0 + r.dur + 0.04);
         } catch (_) {}
+    }
+
+    /**
+     * 内部用：停電パチッ音バースト（BLACKOUT_PEEK 襲撃演出から共用）
+     * @param {AudioContext} ctx
+     * @param {number} t0
+     */
+    _playBurnoutBurstInternal(ctx, t0) {
+        const b = SOUND_RECIPES.lampBurnout;
+        const nSrc = ctx.createBufferSource();
+        nSrc.buffer = this._noiseBuffer;
+        const nFilter = ctx.createBiquadFilter();
+        nFilter.type = 'bandpass';
+        nFilter.frequency.setValueAtTime(b.sparkStartHz, t0);
+        nFilter.frequency.exponentialRampToValueAtTime(b.sparkEndHz, t0 + b.sparkDur);
+        nFilter.Q.value = b.sparkQ;
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(b.sparkGain * 1.15, t0);
+        nGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + b.sparkDur);
+        nSrc.connect(nFilter);
+        nFilter.connect(nGain);
+        nGain.connect(this._sfxBus);
+        nSrc.onended = () => safeDisconnectAll([nSrc, nFilter, nGain]);
+        nSrc.start(t0);
+        nSrc.stop(t0 + b.sparkDur + 0.02);
     }
 
     /**
