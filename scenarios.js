@@ -1,10 +1,12 @@
 /**
  * scenarios.js
- * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 6)
+ * @version v5.0 (Plan A: Real Icon Monster - Phase 5)
  * @changes
- *   - [v4.0] 全20停車階・合計15人生存者保証を維持したまま新化け物2種を組み込み、1周で全10種の化け物と遭遇できる構成へ拡張
- *   - [v4.0] 中盤#8へ dropLurker(単体・奥2本消灯)、中盤#13へ sprinter(赤色非常灯・最奥 speed:0.43)、中盤#16へ人間乗車直後(delay:2.20)の dropLurker チェイスを配置
- *   - [v4.0] 全エンティティへ落下用初期プロパティ(dropPhase / dropTimer / dropYRatio)を追加し、dropLurker 初期深度を TIMING.DROP_SPAWN_DEPTH(0.56) へ設定
+ *   - [v5.0] 全20停車階・合計15人生存者保証を維持したまま、終盤#18を1匹だけのリアル怪物(realMonster: 異質な化け物)専用階(LIGHT_MODE.BLACKOUT_FLICKER ＋ LAMP_PATTERN.ALL_ON / source: 'far' / delay: 0.25 / speed: 0.18)へ更新し、1周で全11種の化け物全員と遭遇できる構成へ拡張
+ *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 6)
+ *            - 全20停車階・合計15人生存者保証を維持したまま新化け物2種を組み込み、1周で全10種の化け物と遭遇できる構成へ拡張
+ *            - 中盤#8へ dropLurker(単体・奥2本消灯)、中盤#13へ sprinter(赤色非常灯・最奥 speed:0.43)、中盤#16へ人間乗車直後(delay:2.20)の dropLurker チェイスを配置
+ *            - 全エンティティへ落下用初期プロパティ(dropPhase / dropTimer / dropYRatio)を追加し、dropLurker 初期深度を TIMING.DROP_SPAWN_DEPTH(0.56) へ設定
  *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 4)
  *            - constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
  *            - 中盤#10(白い帽子の化け物)の delay を 1.55 → 1.30 へ調整し、人間乗車直後に即閉めしてもガラス前の静かな見守りへ確実に繋がるよう最適化
@@ -157,7 +159,7 @@ function buildSafeDoorFeints(rawFeints, spawns) {
  * 1プレイ分の停車フロアシナリオ群（50階→1階・全20停車階）を生成する
  * - どのシャッフル結果でも必ず合計15人の人間が出現する構成
  *   序盤（固定4階）：3人 ／ 中盤（シャッフル12階）：8人 ／ 終盤（シャッフル3階＋最終階）：4人
- * - 全10種の化け物（現行8種＋新2種 dropLurker / sprinter）が1周で漏れなく登場
+ * - 全11種の化け物（現行10種＋1匹だけのリアル怪物 realMonster）が1周で漏れなく登場
  * - 全化け物の速度は「見極めてから確実に閉めれば間に合う」適正バランス
  * - 左右6枚のどの部屋ドアから出てくるかリプレイ毎に変化し、空きドアのフェイント開閉も安全連動
  * @returns {Array<object>}
@@ -348,8 +350,6 @@ export function generateRunScenarios() {
     ];
 
     // 終盤プール（3階シャッフル＋最終階固定・合計人間：4人 → 総合計 15人）
-    const late18Door = pickRandom(['leftFar', 'rightFar']);
-    const late18Kind = pickRandom([ENTITY_KIND.MIMIC, ENTITY_KIND.SPIRAL_MIMIC]);
     const late19Door = pickRandom(['leftFar', 'rightFar']);
     const late19FeintDoor = OPPOSITE_DOOR_MAP[late19Door];
 
@@ -365,18 +365,13 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.CEILING, source: 'far', delay: 2.75, speed: 0.24, lane: 0.0 }
             ]
         },
-        // 18: 暗闇点滅＋順次消灯の中で奥の部屋から出る擬態／渦顔
+        // 18: 暗闇点滅の中で最奥から静かに迫る1匹だけのリアル怪物（異質な化け物）
         {
             lightMode: LIGHT_MODE.BLACKOUT_FLICKER,
-            lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
-            note: late18Kind === ENTITY_KIND.SPIRAL_MIMIC
-                ? '暗闇の中で顔が渦に変わった化け物'
-                : '暗闇の中で化けていた化け物',
+            lampPattern: LAMP_PATTERN.ALL_ON,
+            note: '異質な化け物',
             spawns: [
-                { kind: late18Kind, source: late18Door, delay: 0.25, speed: 0.19, revealDepth: 0.52 }
-            ],
-            doorFeints: [
-                { door: OPPOSITE_DOOR_MAP[late18Door], startTime: 0.90, holdSec: 0.32, peakOpen: 0.60, slam: true }
+                { kind: ENTITY_KIND.REAL_MONSTER, source: 'far', delay: 0.25, speed: 0.18, lane: 0.0 }
             ]
         },
         // 19: 奥消灯＋連続ノック風チラ開きフェイントの中、遅れて奥の部屋から出る人間

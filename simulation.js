@@ -1,11 +1,14 @@
 /**
  * simulation.js
- * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 7)
+ * @version v5.0 (Plan A: Real Icon Monster - Phase 6)
  * @changes
- *   - [v4.0] 拡張音響モジュール(audio_extra.js)を import.meta.url クエリ自動伝播(_Q)の Promise.all 並列ロードへ追加
- *   - [v4.0] dropLurker(天井から落ちる化け物)の3段階落下ステートマシン(cling: 天井潜伏＋天井軋み音 → dropping: 重力落下＋床着地衝撃音＆小シェイク → rush: 床這い突進)および hitGlass 到達時の強制着地保証(dropPhase='rush', dropYRatio=1)を実装
- *   - [v4.0] sprinter(疾走する化け物)の高速アニメーション・連続ダッシュ足音(stepRate: 14.5 / audioExtra.playSprintFootstep)・ガラス激突時の強シェイク(shakeMagnitude: 14)を実装
- *   - [v4.0] triggerJumpscare へ新2系統ジャンプスケア(CEILING_DROP / SPEED_BLUR)のシェイク強度連携を追加
+ *   - [v5.0] 1匹だけのリアル怪物(realMonster: 異質な化け物)の無音接近(足音除外)および接近時の監視カメラ低周波気配音(audioExtra.playRealPresence)発火制御を updateEntities() へ追加
+ *   - [v5.0] triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_STARE(0.86s無音カット同期・監視カメラ震え shakeTime: 0.86 / shakeMagnitude: 8)のシェイク強度連携を追加
+ *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 7)
+ *            - 拡張音響モジュール(audio_extra.js)を import.meta.url クエリ自動伝播(_Q)の Promise.all 並列ロードへ追加
+ *            - dropLurker(天井から落ちる化け物)の3段階落下ステートマシン(cling: 天井潜伏＋天井軋み音 → dropping: 重力落下＋床着地衝撃音＆小シェイク → rush: 床這い突進)および hitGlass 到達時の強制着地保証(dropPhase='rush', dropYRatio=1)を実装
+ *            - sprinter(疾走する化け物)の高速アニメーション・連続ダッシュ足音(stepRate: 14.5 / audioExtra.playSprintFootstep)・ガラス激突時の強シェイク(shakeMagnitude: 14)を実装
+ *            - triggerJumpscare へ新2系統ジャンプスケア(CEILING_DROP / SPEED_BLUR)のシェイク強度連携を追加
  *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 6)
  *            - constants.js / world_state.js / audio.js / scenarios.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化
  *            - onEntityHitGlass() にて glassSide('left'/'right') とガラス窓中央目標レーン(glassTargetLane：通常±0.33 / tall±0.39)を確定保存し、hitGlass 後の滑らかレーン補間により横ワープ防止および描画・ヒビ・ステレオ定位の左右100%一致を実装
@@ -282,7 +285,7 @@ function arriveAtFloor() {
 }
 
 /**
- * 化け物がエレベーター内へ侵入した瞬間の8系統ジャンプスケア開始
+ * 化け物がエレベーター内へ侵入した瞬間の9系統ジャンプスケア開始
  * @param {object} entity
  */
 function triggerJumpscare(entity) {
@@ -309,6 +312,9 @@ function triggerJumpscare(entity) {
     } else if (style === JUMPSCARE_STYLE.BLACKOUT_PEEK) {
         worldState.shakeTime = 0.45;
         worldState.shakeMagnitude = 7;
+    } else if (style === JUMPSCARE_STYLE.REAL_STARE) {
+        worldState.shakeTime = 0.86;
+        worldState.shakeMagnitude = 8;
     } else if (style === JUMPSCARE_STYLE.CEILING_DROP) {
         worldState.shakeTime = 1.05;
         worldState.shakeMagnitude = 18;
@@ -784,7 +790,7 @@ function updateEntities(sc, dt) {
         const proximity = clamp(1 - ent.depth, 0, 1);
         const postCloseAtten = (worldState.state === GAME_STATE.POST_CLOSE) ? 0.5 : 1.0;
 
-        // 新化け物固有の予兆サウンド（白い帽子：ポ…ポ…／渦顔・顔裂け：空間歪みうなり）
+        // 化け物固有の予兆サウンド（白い帽子：ポ…ポ…／渦顔・顔裂け：空間歪みうなり／リアル怪物：監視カメラ低周波気配音）
         if (ent.depth > 0.08 && ent.depth < 0.96) {
             if (ent.kind === ENTITY_KIND.HAT_WOMAN) {
                 ent.cueTimer -= dt;
@@ -801,10 +807,16 @@ function updateEntities(sc, dt) {
                     audioEngine.playVoidDrone(proximity * postCloseAtten, 0, pan);
                     ent.cueTimer = 0.95 + Math.random() * 0.35;
                 }
+            } else if (ent.kind === ENTITY_KIND.REAL_MONSTER) {
+                ent.cueTimer -= dt;
+                if (ent.cueTimer <= 0) {
+                    audioExtra.playRealPresence(proximity * postCloseAtten, 0, pan);
+                    ent.cueTimer = 0.90 + Math.random() * 0.35;
+                }
             }
         }
 
-        // 足音生成（左右ステレオパン付き・sprinter専用連続ダッシュ足音・浮遊系 ghost / splitShadow は無音）
+        // 足音生成（左右ステレオパン付き・sprinter専用連続ダッシュ足音・浮遊/無音系 ghost / splitShadow / realMonster は無音）
         let stepRate = 7.5;
         if (ent.kind === ENTITY_KIND.SPRINTER) {
             stepRate = 14.5;
@@ -823,7 +835,11 @@ function updateEntities(sc, dt) {
                 const soundKind = (isMimicKind(ent.kind) && !ent.revealed)
                     ? ENTITY_KIND.HUMAN
                     : (ent.kind === ENTITY_KIND.DROP_LURKER ? ENTITY_KIND.CRAWLER : ent.kind);
-                if (soundKind !== ENTITY_KIND.GHOST && soundKind !== ENTITY_KIND.SPLIT_SHADOW) {
+                if (
+                    soundKind !== ENTITY_KIND.GHOST &&
+                    soundKind !== ENTITY_KIND.SPLIT_SHADOW &&
+                    soundKind !== ENTITY_KIND.REAL_MONSTER
+                ) {
                     audioEngine.playFootstep(soundKind, proximity * postCloseAtten, 0, pan);
                 }
             }

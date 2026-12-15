@@ -1,10 +1,13 @@
 /**
  * constants.js
- * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 1)
+ * @version v5.0 (Plan A: Real Icon Monster - Phase 1)
  * @changes
- *   - [v4.0] キャッシュバージョン MODULE_VER を '4' へ更新
- *   - [v4.0] 新化け物2種(DROP_LURKER: 天井から落ちる化け物 / SPRINTER: 疾走する化け物)を ENTITY_KIND・MONSTER_GLASS_BEHAVIOR(BANG)・JUMPSCARE_STYLE(CEILING_DROP / SPEED_BLUR)・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS へ追加
- *   - [v4.0] TIMING へ天井落下用タイミング定数(DROP_CLING_SEC: 0.65 / DROP_FALL_SEC: 0.34 / DROP_RUSH_SPEED: 0.25 / DROP_SPAWN_DEPTH: 0.56)を追加
+ *   - [v5.0] キャッシュバージョン MODULE_VER を '5' へ更新
+ *   - [v5.0] 1匹だけのリアル怪物(REAL_MONSTER: 異質な化け物)を ENTITY_KIND・MONSTER_GLASS_BEHAVIOR(STARE)・JUMPSCARE_STYLE(REAL_STARE)・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS へ追加
+ *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '4' へ更新
+ *            - 新化け物2種(DROP_LURKER: 天井から落ちる化け物 / SPRINTER: 疾走する化け物)を ENTITY_KIND・MONSTER_GLASS_BEHAVIOR(BANG)・JUMPSCARE_STYLE(CEILING_DROP / SPEED_BLUR)・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS へ追加
+ *            - TIMING へ天井落下用タイミング定数(DROP_CLING_SEC: 0.65 / DROP_FALL_SEC: 0.34 / DROP_RUSH_SPEED: 0.25 / DROP_SPAWN_DEPTH: 0.56)を追加
  *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '3' へ更新
  *            - 実機動画フィードバック対応として TIMING.POST_CLOSE_APPROACH_DEPTH を 0.62 へ引き上げ、ガラス到達後の観察余韻 TIMING.POST_CLOSE_AFTER_HIT_SEC(0.70) およびハード上限 TIMING.POST_CLOSE_HARD_MAX_SEC(1.95) を追加
@@ -25,7 +28,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '4';
+export const MODULE_VER = '5';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -92,7 +95,7 @@ export const GAME_STATE = Object.freeze({
     CLEAR: 'CLEAR'
 });
 
-/** エンティティ種別列挙（人間1種＋化け物10種） */
+/** エンティティ種別列挙（人間1種＋化け物11種） */
 export const ENTITY_KIND = Object.freeze({
     HUMAN: 'human',
     CRAWLER: 'crawler',
@@ -104,7 +107,8 @@ export const ENTITY_KIND = Object.freeze({
     SPIRAL_MIMIC: 'spiralMimic',
     SPLIT_SHADOW: 'splitShadow',
     DROP_LURKER: 'dropLurker',
-    SPRINTER: 'sprinter'
+    SPRINTER: 'sprinter',
+    REAL_MONSTER: 'realMonster'
 });
 
 /** 廊下の照明モード列挙 */
@@ -146,10 +150,11 @@ export const MONSTER_GLASS_BEHAVIOR = Object.freeze({
     [ENTITY_KIND.GHOST]: GLASS_BEHAVIOR.STARE,
     [ENTITY_KIND.CEILING]: GLASS_BEHAVIOR.STARE,
     [ENTITY_KIND.HAT_WOMAN]: GLASS_BEHAVIOR.STARE,
-    [ENTITY_KIND.SPLIT_SHADOW]: GLASS_BEHAVIOR.STARE
+    [ENTITY_KIND.SPLIT_SHADOW]: GLASS_BEHAVIOR.STARE,
+    [ENTITY_KIND.REAL_MONSTER]: GLASS_BEHAVIOR.STARE
 });
 
-/** 化け物侵入時の8系統ゲームオーバー襲撃演出スタイル */
+/** 化け物侵入時の9系統ゲームオーバー襲撃演出スタイル */
 export const JUMPSCARE_STYLE = Object.freeze({
     BITE: 'bite',
     BLACKOUT_PEEK: 'blackoutPeek',
@@ -158,7 +163,8 @@ export const JUMPSCARE_STYLE = Object.freeze({
     PALE_SMILE: 'paleSmile',
     SPLIT_STATIC: 'splitStatic',
     CEILING_DROP: 'ceilingDrop',
-    SPEED_BLUR: 'speedBlur'
+    SPEED_BLUR: 'speedBlur',
+    REAL_STARE: 'realStare'
 });
 
 /** 化け物種別ごとの襲撃演出スタイルマップ */
@@ -172,7 +178,8 @@ export const MONSTER_JUMPSCARE_STYLE = Object.freeze({
     [ENTITY_KIND.HAT_WOMAN]: JUMPSCARE_STYLE.PALE_SMILE,
     [ENTITY_KIND.SPLIT_SHADOW]: JUMPSCARE_STYLE.SPLIT_STATIC,
     [ENTITY_KIND.DROP_LURKER]: JUMPSCARE_STYLE.CEILING_DROP,
-    [ENTITY_KIND.SPRINTER]: JUMPSCARE_STYLE.SPEED_BLUR
+    [ENTITY_KIND.SPRINTER]: JUMPSCARE_STYLE.SPEED_BLUR,
+    [ENTITY_KIND.REAL_MONSTER]: JUMPSCARE_STYLE.REAL_STARE
 });
 
 /** 化け物名称（ゲーム内表記を「人間」「化け物」で一貫統一） */
@@ -186,7 +193,8 @@ export const MONSTER_LABELS = Object.freeze({
     [ENTITY_KIND.SPIRAL_MIMIC]: '顔が渦の化け物',
     [ENTITY_KIND.SPLIT_SHADOW]: '顔が裂ける化け物',
     [ENTITY_KIND.DROP_LURKER]: '天井から落ちる化け物',
-    [ENTITY_KIND.SPRINTER]: '疾走する化け物'
+    [ENTITY_KIND.SPRINTER]: '疾走する化け物',
+    [ENTITY_KIND.REAL_MONSTER]: '異質な化け物'
 });
 
 /** ゲームオーバー時の簡潔な敗因ヒント（iPhone幅で読みやすい2行統一） */
@@ -200,7 +208,8 @@ export const MONSTER_TIPS = Object.freeze({
     [ENTITY_KIND.SPIRAL_MIMIC]: '近づいたときの顔の異変をよく見ましょう。',
     [ENTITY_KIND.SPLIT_SHADOW]: '白い影が近づいたときの変化に注意しましょう。',
     [ENTITY_KIND.DROP_LURKER]: '天井の異変と落下音に気づいたらすぐ「閉」を押しましょう。',
-    [ENTITY_KIND.SPRINTER]: '猛スピードの足音と人影を見たら迷わず「閉」を押しましょう。'
+    [ENTITY_KIND.SPRINTER]: '猛スピードの足音と人影を見たら迷わず「閉」を押しましょう。',
+    [ENTITY_KIND.REAL_MONSTER]: '暗闇の向こうに潜む異質な人影を見たらすぐ「閉」を押しましょう。'
 });
 
 /** 廊下左右に奥まで並ぶ6枚の部屋ドア定義（手前・中・奥） */

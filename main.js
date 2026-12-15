@@ -1,9 +1,12 @@
 /**
  * main.js
- * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 8)
+ * @version v5.0 (Plan A: Real Icon Monster - Phase 7)
  * @changes
- *   - [v4.0] キャッシュバスター統一バージョン APP_VER を '4' へ更新し、全モジュールへ自動伝播
- *   - [v4.0] Promise.all 並列ロードへ新規拡張モジュール(./audio_extra.js / ./monsters_extra.js)を追加し、bootApp() 実行前の自己登録完了を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v5.0] キャッシュバスター統一バージョン APP_VER を '5' へ更新し、全モジュールへ自動伝播
+ *   - [v5.0] Promise.all 並列ロードへ新規リアル怪物モジュール(./monster_real.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 8)
+ *            - キャッシュバスター統一バージョン APP_VER を '4' へ更新し、全モジュールへ自動伝播
+ *            - Promise.all 並列ロードへ新規拡張モジュール(./audio_extra.js / ./monsters_extra.js)を追加し、bootApp() 実行前の自己登録完了を保証（起動シーケンス・メインループ本体は無変更）
  *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 11)
  *            - キャッシュバスター1箇所一元管理司令塔(APP_VER = '3')を導入し、全子モジュールへのクエリ自動伝播(_Q)および Promise.all 並列ロードを実装（次回 v4.0 以降は APP_VER の1行変更のみで全モジュールのキャッシュ統一が完了）
  *            - gravity_loader.html / index.html の再読み込みボタン経由で付与されるタイムスタンプ(t= または 12桁以上の v=)を自動検知し、全子モジュールへ引き継ぐ安全キャッシュ回避ロジックを実装（ゲームループ・起動シーケンス本体は無変更）
@@ -20,7 +23,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '4';
+export const APP_VER = '5';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';
@@ -71,7 +74,8 @@ const [
     import(`./dom_ui.js${_Q}`),
     import(`./input.js${_Q}`),
     import(`./audio_extra.js${_Q}`),
-    import(`./monsters_extra.js${_Q}`)
+    import(`./monsters_extra.js${_Q}`),
+    import(`./monster_real.js${_Q}`)
 ]);
 
 /** 二重起動防止フラグ */
