@@ -1,11 +1,16 @@
 /**
  * simulation.js
- * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 6)
+ * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 7)
  * @changes
- *   - [v3.0] constants.js / world_state.js / audio.js / scenarios.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化
- *   - [v3.0] onEntityHitGlass() にて glassSide('left'/'right') とガラス窓中央目標レーン(glassTargetLane：通常±0.33 / tall±0.39)を確定保存し、hitGlass 後の滑らかレーン補間により横ワープ防止および描画・ヒビ・ステレオ定位の左右100%一致を実装
- *   - [v3.0] POST_CLOSE 終了判定を「接近個体のガラス到達後 0.70s 観察余韻（ハード上限 1.95s）」のハイブリッド判定へ刷新し、stare/bang 別の閉鎖後接近加速と合わせて到達前発車・無駄待ちを解消
- *   - [v3.0] splitShadow の縦裂け進行度計算を monsters.js(v3.0) に合わせて開始深度 0.82(/0.44) へ同期
+ *   - [v4.0] 拡張音響モジュール(audio_extra.js)を import.meta.url クエリ自動伝播(_Q)の Promise.all 並列ロードへ追加
+ *   - [v4.0] dropLurker(天井から落ちる化け物)の3段階落下ステートマシン(cling: 天井潜伏＋天井軋み音 → dropping: 重力落下＋床着地衝撃音＆小シェイク → rush: 床這い突進)および hitGlass 到達時の強制着地保証(dropPhase='rush', dropYRatio=1)を実装
+ *   - [v4.0] sprinter(疾走する化け物)の高速アニメーション・連続ダッシュ足音(stepRate: 14.5 / audioExtra.playSprintFootstep)・ガラス激突時の強シェイク(shakeMagnitude: 14)を実装
+ *   - [v4.0] triggerJumpscare へ新2系統ジャンプスケア(CEILING_DROP / SPEED_BLUR)のシェイク強度連携を追加
+ *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 6)
+ *            - constants.js / world_state.js / audio.js / scenarios.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *            - onEntityHitGlass() にて glassSide('left'/'right') とガラス窓中央目標レーン(glassTargetLane：通常±0.33 / tall±0.39)を確定保存し、hitGlass 後の滑らかレーン補間により横ワープ防止および描画・ヒビ・ステレオ定位の左右100%一致を実装
+ *            - POST_CLOSE 終了判定を「接近個体のガラス到達後 0.70s 観察余韻（ハード上限 1.95s）」のハイブリッド判定へ刷新し、stare/bang 別の閉鎖後接近加速と合わせて到達前発車・無駄待ちを解消
+ *            - splitShadow の縦裂け進行度計算を monsters.js(v3.0) に合わせて開始深度 0.82(/0.44) へ同期
  *   - [v2.0] (5-Axis Horror Expansion - Phase 6)
  *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js / scenarios.js の参照を ?v=2 へ更新
  *            - 4本蛍光灯の個別制御(updateFloorLamps：allOn / farOut / midDead / sequentialOut / passOut / singleFlicker)および球切れ破裂音・蛍光灯環境ハム音量連動を実装
@@ -19,7 +24,7 @@
  *            - setTimeoutを完全廃止し、ジャンプスケア＆1階脱出クリアの余韻遷移をメインループdt駆動へ統一
  *            - 同時発生主役音のWeb Audioクロック遅延分離・POST_CLOSE突進境界(0.55)整合・GCゼロ集計を実装
  *
- * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・エンティティ移動・擬態変貌・鉄壁防御＆ガラス演出・救助/終了判定
+ * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・エンティティ移動・落下＆疾走挙動・擬態変貌・鉄壁防御＆ガラス演出・救助/終了判定
  */
 
 const _Q = new URL(import.meta.url).search;
@@ -50,11 +55,13 @@ const [
         triggerViewportShake
     },
     { audioEngine },
+    { audioExtra },
     { generateRunScenarios }
 ] = await Promise.all([
     import(`./constants.js${_Q}`),
     import(`./world_state.js${_Q}`),
     import(`./audio.js${_Q}`),
+    import(`./audio_extra.js${_Q}`),
     import(`./scenarios.js${_Q}`)
 ]);
 
@@ -275,7 +282,7 @@ function arriveAtFloor() {
 }
 
 /**
- * 化け物がエレベーター内へ侵入した瞬間の6系統ジャンプスケア開始
+ * 化け物がエレベーター内へ侵入した瞬間の8系統ジャンプスケア開始
  * @param {object} entity
  */
 function triggerJumpscare(entity) {
@@ -295,13 +302,19 @@ function triggerJumpscare(entity) {
     const style = MONSTER_JUMPSCARE_STYLE[entity.kind] || JUMPSCARE_STYLE.BITE;
     audioEngine.playJumpscare(0, style);
 
-    // 演出系統に応じた画面シェイク強度（静の恐怖は控えめ、襲撃系は強振動）
+    // 演出系統に応じた画面シェイク強度（静の恐怖は控えめ、落下・高速・襲撃系は強振動）
     if (style === JUMPSCARE_STYLE.PALE_SMILE) {
         worldState.shakeTime = 0.25;
         worldState.shakeMagnitude = 4;
     } else if (style === JUMPSCARE_STYLE.BLACKOUT_PEEK) {
         worldState.shakeTime = 0.45;
         worldState.shakeMagnitude = 7;
+    } else if (style === JUMPSCARE_STYLE.CEILING_DROP) {
+        worldState.shakeTime = 1.05;
+        worldState.shakeMagnitude = 18;
+    } else if (style === JUMPSCARE_STYLE.SPEED_BLUR) {
+        worldState.shakeTime = 0.78;
+        worldState.shakeMagnitude = 16;
     } else {
         worldState.shakeTime = 1.1;
         worldState.shakeMagnitude = 16;
@@ -409,7 +422,7 @@ function shouldFinishPostClose(sc) {
 /**
  * 締め出された化け物・人間が強化ガラス窓へ到達した瞬間の演出処理
  * - 左右窓(glassSide)と窓中央目標レーン(glassTargetLane)を確定保存し、描画・ヒビ・ステレオ定位の左右を完全一致させる
- * - bang：ガラスへ叩きつけ（重低音衝撃＋ヒビ＋画面シェイク）
+ * - bang：ガラスへ叩きつけ（重低音衝撃＋ヒビ＋画面シェイク／sprinterは強シェイク14）
  * - stare：叩かずにガラス前でピタッと止まり、静かにこちらを見守る（不協和気配音のみ）
  * @param {object} ent
  * @param {object|null} sc
@@ -437,15 +450,20 @@ function onEntityHitGlass(ent, sc) {
     let baseOffsetY = 0.44;
     if (ent.kind === ENTITY_KIND.CEILING) {
         baseOffsetY = 0.24;
-    } else if (ent.kind === ENTITY_KIND.CRAWLER) {
+    } else if (ent.kind === ENTITY_KIND.CRAWLER || ent.kind === ENTITY_KIND.DROP_LURKER) {
         baseOffsetY = 0.66;
     }
     const offsetY = baseOffsetY + (Math.random() - 0.5) * 0.06;
     addGlassImpact(side, ent.isMonster, offsetY, Math.random() * 100);
 
     if (ent.isMonster) {
-        worldState.shakeTime = 0.42;
-        worldState.shakeMagnitude = 11;
+        if (ent.kind === ENTITY_KIND.SPRINTER) {
+            worldState.shakeTime = 0.48;
+            worldState.shakeMagnitude = 14;
+        } else {
+            worldState.shakeTime = 0.42;
+            worldState.shakeMagnitude = 11;
+        }
         triggerViewportShake();
         worldState.hud.hintText = '化け物を防ぎました！';
     } else {
@@ -605,7 +623,7 @@ function updateDoorFeints(sc, dt) {
 }
 
 /**
- * 現在フロアに配置された全エンティティの移動・変貌・ドア開閉・固有予兆音・救助/衝突判定を更新
+ * 現在フロアに配置された全エンティティの移動・落下・変貌・ドア開閉・固有予兆音・救助/衝突判定を更新
  * @param {object} sc
  * @param {number} dt 固定ステップ秒(1/60)
  */
@@ -651,7 +669,12 @@ function updateEntities(sc, dt) {
             if (worldState.state === GAME_STATE.POST_CLOSE) continue;
             if (worldState.openElapsed >= ent.delay) {
                 ent.spawned = true;
-                if (SIDE_DOOR_CONFIG[ent.source]) {
+                if (ent.kind === ENTITY_KIND.DROP_LURKER) {
+                    ent.dropPhase = 'cling';
+                    ent.dropTimer = 0;
+                    ent.dropYRatio = 0;
+                    audioExtra.playCeilingCreak(0, calcPanFromLane(ent.lane));
+                } else if (SIDE_DOOR_CONFIG[ent.source]) {
                     audioEngine.playSideDoorCreak(0, calcPanFromDoor(ent.source));
                 }
             } else {
@@ -667,6 +690,37 @@ function updateEntities(sc, dt) {
         }
 
         const pan = calcPanFromLane(ent.lane);
+
+        // 天井から落ちる化け物（dropLurker）の3段階落下ステートマシン（cling → dropping → rush）
+        if (ent.kind === ENTITY_KIND.DROP_LURKER && ent.dropPhase !== 'rush') {
+            ent.dropTimer += dt;
+
+            if (ent.dropPhase === 'cling') {
+                ent.phase += dt * 10;
+                if (ent.dropTimer >= TIMING.DROP_CLING_SEC) {
+                    ent.dropPhase = 'dropping';
+                    ent.dropTimer = 0;
+                    ent.dropYRatio = 0;
+                }
+            } else if (ent.dropPhase === 'dropping') {
+                const tau = clamp(ent.dropTimer / TIMING.DROP_FALL_SEC, 0, 1);
+                ent.dropYRatio = tau * tau;
+                ent.phase += dt * 14;
+                if (ent.dropTimer >= TIMING.DROP_FALL_SEC) {
+                    ent.dropPhase = 'rush';
+                    ent.dropTimer = 0;
+                    ent.dropYRatio = 1;
+                    audioExtra.playDropThud(clamp(1 - ent.depth, 0.25, 1), 0, pan);
+                    worldState.shakeTime = Math.max(worldState.shakeTime, 0.18);
+                    worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 5.5);
+                }
+            }
+
+            if (ent.depth < closestMonsterDist) {
+                closestMonsterDist = ent.depth;
+            }
+            continue;
+        }
 
         // 擬態系（mimic / spiralMimic）が近づいて正体を現す瞬間
         if (isMimicKind(ent.kind) && !ent.revealed && ent.depth <= ent.revealDepth) {
@@ -713,7 +767,17 @@ function updateEntities(sc, dt) {
                 }
             }
             ent.depth -= effectiveSpeed * dt;
-            const phaseRate = (ent.kind === ENTITY_KIND.CRAWLER || ent.kind === ENTITY_KIND.CEILING) ? 14 : 8.5;
+
+            let phaseRate = 8.5;
+            if (ent.kind === ENTITY_KIND.SPRINTER) {
+                phaseRate = 18;
+            } else if (
+                ent.kind === ENTITY_KIND.CRAWLER ||
+                ent.kind === ENTITY_KIND.CEILING ||
+                ent.kind === ENTITY_KIND.DROP_LURKER
+            ) {
+                phaseRate = 14;
+            }
             ent.phase += dt * phaseRate;
         }
 
@@ -740,18 +804,28 @@ function updateEntities(sc, dt) {
             }
         }
 
-        // 足音生成（左右ステレオパン付き・浮遊系 ghost / splitShadow は無音）
-        const stepRate = (ent.kind === ENTITY_KIND.CRAWLER)
-            ? 13
-            : (ent.kind === ENTITY_KIND.HAT_WOMAN ? 5.5 : 7.5);
+        // 足音生成（左右ステレオパン付き・sprinter専用連続ダッシュ足音・浮遊系 ghost / splitShadow は無音）
+        let stepRate = 7.5;
+        if (ent.kind === ENTITY_KIND.SPRINTER) {
+            stepRate = 14.5;
+        } else if (ent.kind === ENTITY_KIND.CRAWLER || ent.kind === ENTITY_KIND.DROP_LURKER) {
+            stepRate = 13;
+        } else if (ent.kind === ENTITY_KIND.HAT_WOMAN) {
+            stepRate = 5.5;
+        }
+
         ent.stepAccum += dt * ent.speed * stepRate;
         if (ent.stepAccum >= 1.0 && ent.depth > 0.08 && ent.depth < 0.96) {
             ent.stepAccum -= 1.0;
-            const soundKind = (isMimicKind(ent.kind) && !ent.revealed)
-                ? ENTITY_KIND.HUMAN
-                : ent.kind;
-            if (soundKind !== ENTITY_KIND.GHOST && soundKind !== ENTITY_KIND.SPLIT_SHADOW) {
-                audioEngine.playFootstep(soundKind, proximity * postCloseAtten, 0, pan);
+            if (ent.kind === ENTITY_KIND.SPRINTER) {
+                audioExtra.playSprintFootstep(proximity * postCloseAtten, 0, pan);
+            } else {
+                const soundKind = (isMimicKind(ent.kind) && !ent.revealed)
+                    ? ENTITY_KIND.HUMAN
+                    : (ent.kind === ENTITY_KIND.DROP_LURKER ? ENTITY_KIND.CRAWLER : ent.kind);
+                if (soundKind !== ENTITY_KIND.GHOST && soundKind !== ENTITY_KIND.SPLIT_SHADOW) {
+                    audioEngine.playFootstep(soundKind, proximity * postCloseAtten, 0, pan);
+                }
             }
         }
 
@@ -781,6 +855,11 @@ function updateEntities(sc, dt) {
                 ent.hitGlass = true;
                 ent.hitGlassTime = 0;
                 ent.bangAccum = 0;
+                if (ent.kind === ENTITY_KIND.DROP_LURKER) {
+                    // 落下未完了でも強制着地状態へ揃え、窓下部張り付きポーズを保証
+                    ent.dropPhase = 'rush';
+                    ent.dropYRatio = 1;
+                }
                 if (isMimicKind(ent.kind)) {
                     ent.revealed = true;
                 } else if (ent.kind === ENTITY_KIND.SPLIT_SHADOW) {

@@ -1,9 +1,12 @@
 /**
  * main.js
- * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 11)
+ * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 8)
  * @changes
- *   - [v3.0] キャッシュバスター1箇所一元管理司令塔(APP_VER = '3')を導入し、全子モジュールへのクエリ自動伝播(_Q)および Promise.all 並列ロードを実装（次回 v4.0 以降は APP_VER の1行変更のみで全モジュールのキャッシュ統一が完了）
- *   - [v3.0] gravity_loader.html / index.html の再読み込みボタン経由で付与されるタイムスタンプ(t= または 12桁以上の v=)を自動検知し、全子モジュールへ引き継ぐ安全キャッシュ回避ロジックを実装（ゲームループ・起動シーケンス本体は無変更）
+ *   - [v4.0] キャッシュバスター統一バージョン APP_VER を '4' へ更新し、全モジュールへ自動伝播
+ *   - [v4.0] Promise.all 並列ロードへ新規拡張モジュール(./audio_extra.js / ./monsters_extra.js)を追加し、bootApp() 実行前の自己登録完了を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 11)
+ *            - キャッシュバスター1箇所一元管理司令塔(APP_VER = '3')を導入し、全子モジュールへのクエリ自動伝播(_Q)および Promise.all 並列ロードを実装（次回 v4.0 以降は APP_VER の1行変更のみで全モジュールのキャッシュ統一が完了）
+ *            - gravity_loader.html / index.html の再読み込みボタン経由で付与されるタイムスタンプ(t= または 12桁以上の v=)を自動検知し、全子モジュールへ引き継ぐ安全キャッシュ回避ロジックを実装（ゲームループ・起動シーケンス本体は無変更）
  *   - [v2.0] (5-Axis Horror Expansion - Phase 11)
  *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js / simulation.js / render_scene.js / style.js / dom_ui.js / input.js の参照を ?v=2 へ統一更新
  *   - [v1.0] (Initial Modular Architecture - Phase 11)
@@ -17,7 +20,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '3';
+export const APP_VER = '4';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';
@@ -66,7 +69,9 @@ const [
     import(`./render_scene.js${_Q}`),
     import(`./style.js${_Q}`),
     import(`./dom_ui.js${_Q}`),
-    import(`./input.js${_Q}`)
+    import(`./input.js${_Q}`),
+    import(`./audio_extra.js${_Q}`),
+    import(`./monsters_extra.js${_Q}`)
 ]);
 
 /** 二重起動防止フラグ */

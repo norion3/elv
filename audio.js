@@ -1,11 +1,14 @@
 /**
  * audio.js
- * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 3)
+ * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 2)
  * @changes
- *   - [v3.0] constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
- *   - [v3.0] 実機動画フィードバック対応として lampHum を正弦波バラスト音(sine 100Hz + triangle 200Hz / lowpass 220Hz / maxGain 0.014)へ調整しブザー感を解消
- *   - [v3.0] sideDoorCreak(filterQ: 3.8 / gain: 0.13)および doorSlam(bodyGain: 0.34 / frameNoiseGain: 0.28 / ダッキング免除)の明瞭さを強化
- *   - [v3.0] popopo を遠距離下限0.11・filterHz: 480 / filterQ: 2.6 / maxGain: 0.28 の2連拍(0s / +0.26s)へ強化
+ *   - [v4.0] 拡張音響モジュール(audio_extra.js)へ安全に再生コンテキスト・バス・ノイズ・ステレオパン・ダッキング機能を提供する _getExtraPlayContext() を追加（事前確保オブジェクト再利用でGCゼロ）
+ *   - [v4.0] 新系統ジャンプスケア音(CEILING_DROP / SPEED_BLUR)を外部登録・委譲するための registerExtraJumpscareHandler() および playJumpscare() 委譲フックを追加
+ *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 3)
+ *            - constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *            - 実機動画フィードバック対応として lampHum を正弦波バラスト音(sine 100Hz + triangle 200Hz / lowpass 220Hz / maxGain 0.014)へ調整しブザー感を解消
+ *            - sideDoorCreak(filterQ: 3.8 / gain: 0.13)および doorSlam(bodyGain: 0.34 / frameNoiseGain: 0.28 / ダッキング免除)の明瞭さを強化
+ *            - popopo を遠距離下限0.11・filterHz: 480 / filterQ: 2.6 / maxGain: 0.28 の2連拍(0s / +0.26s)へ強化
  *   - [v2.0] (5-Axis Horror Expansion - Phase 3)
  *            - 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新し、JUMPSCARE_STYLE を参照
  *            - 左右ステレオ定位ヘルパー(_createPanBus：StereoPannerNode非対応時の自動バイパス付き)を追加し、足音・ドア開閉音・ガラス音・固有予兆音をステレオ対応化
@@ -377,6 +380,19 @@ class ElevatorAudioEngine {
         this._lastBurnoutWallMs = 0;
         this._lastVoidDroneWallMs = 0;
         this._duckingUntilAudioSec = 0;
+
+        /** 拡張音響モジュール(audio_extra.js)向けジャンプスケア登録マップ＆再利用コンテキスト */
+        this._extraJumpscareHandlers = Object.create(null);
+        this._extraCtxBuf = {
+            ctx: null,
+            sfxBus: null,
+            noiseBuffer: null,
+            createPanBus: (pan) => this._createPanBus(this._ctx, pan),
+            triggerDucking: (startAudioSec, durationSec) => this._triggerDucking(startAudioSec, durationSec),
+            getSideGainFactor: (audioSec) => this._getSideGainFactor(audioSec),
+            safeDisconnectAll,
+            safeExpVal
+        };
     }
 
     /**
@@ -661,6 +677,46 @@ class ElevatorAudioEngine {
             osc.start(t0);
             osc.stop(t0 + r.duration + 0.02);
         } catch (_) {}
+    }
+
+    /**
+     * ========================================================================
+     * 拡張音響モジュール(audio_extra.js)向け 安全アクセサ ＆ 外部登録フック
+     * ========================================================================
+     */
+
+    /**
+     * 拡張音響モジュールへ安全な再生コンテキスト・バス・共通ユーティリティを提供する
+     * - 音OFF／suspended／interrupted／復旧待機中は null を返し発音を完全遮断する
+     * @returns {{
+     *   ctx: AudioContext,
+     *   sfxBus: GainNode,
+     *   noiseBuffer: AudioBuffer|null,
+     *   createPanBus: (pan: number) => { dest: AudioNode, panner: StereoPannerNode|null },
+     *   triggerDucking: (startAudioSec: number, durationSec?: number) => void,
+     *   getSideGainFactor: (audioSec: number) => number,
+     *   safeDisconnectAll: (nodes: Array<AudioNode|null>) => void,
+     *   safeExpVal: (val: number) => number
+     * }|null}
+     */
+    _getExtraPlayContext() {
+        const ctx = this._getPlayableAudio();
+        if (!ctx || !this._sfxBus) return null;
+        this._extraCtxBuf.ctx = ctx;
+        this._extraCtxBuf.sfxBus = this._sfxBus;
+        this._extraCtxBuf.noiseBuffer = this._noiseBuffer;
+        return this._extraCtxBuf;
+    }
+
+    /**
+     * 新系統ジャンプスケア音の再生ハンドラを外部モジュール(audio_extra.js)から登録する
+     * @param {string} style JUMPSCARE_STYLE
+     * @param {(extraCtx: object, t0: number) => void} handler
+     */
+    registerExtraJumpscareHandler(style, handler) {
+        if (typeof style === 'string' && style.length > 0 && typeof handler === 'function') {
+            this._extraJumpscareHandlers[style] = handler;
+        }
     }
 
     /**
@@ -1932,7 +1988,7 @@ class ElevatorAudioEngine {
     }
 
     /**
-     * 化け物侵入時の6系統ジャンプスケア音
+     * 化け物侵入時のジャンプスケア音（基本6系統＋audio_extra.js外部登録系統）
      * @param {number} [delaySec=0]
      * @param {string} [style=JUMPSCARE_STYLE.BITE]
      */
@@ -1942,6 +1998,17 @@ class ElevatorAudioEngine {
         const r = SOUND_RECIPES.jumpscare;
         const t0 = ctx.currentTime + Math.max(0, delaySec);
         this._triggerDucking(t0, r.dur);
+
+        const extraHandler = this._extraJumpscareHandlers[style];
+        if (typeof extraHandler === 'function') {
+            try {
+                const extraCtx = this._getExtraPlayContext();
+                if (extraCtx) {
+                    extraHandler(extraCtx, t0);
+                }
+            } catch (_) {}
+            return;
+        }
 
         try {
             if (style === JUMPSCARE_STYLE.BLACKOUT_PEEK) {

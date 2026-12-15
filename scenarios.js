@@ -1,11 +1,15 @@
 /**
  * scenarios.js
- * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 4)
+ * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 6)
  * @changes
- *   - [v3.0] constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
- *   - [v3.0] 中盤#10(白い帽子の化け物)の delay を 1.55 → 1.30 へ調整し、人間乗車直後に即閉めしてもガラス前の静かな見守りへ確実に繋がるよう最適化
- *   - [v3.0] 最終階(2F)の crawler 出現ドアを rightFar 固定とし、左窓 ghost(静見守り) vs 右窓 crawler(ヒビ激突) の左右窓分離を100%保証
- *   - [v3.0] 全エンティティへガラス窓側(glassSide)・目標レーン(glassTargetLane)の事前プロパティ確保を追加
+ *   - [v4.0] 全20停車階・合計15人生存者保証を維持したまま新化け物2種を組み込み、1周で全10種の化け物と遭遇できる構成へ拡張
+ *   - [v4.0] 中盤#8へ dropLurker(単体・奥2本消灯)、中盤#13へ sprinter(赤色非常灯・最奥 speed:0.43)、中盤#16へ人間乗車直後(delay:2.20)の dropLurker チェイスを配置
+ *   - [v4.0] 全エンティティへ落下用初期プロパティ(dropPhase / dropTimer / dropYRatio)を追加し、dropLurker 初期深度を TIMING.DROP_SPAWN_DEPTH(0.56) へ設定
+ *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 4)
+ *            - constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *            - 中盤#10(白い帽子の化け物)の delay を 1.55 → 1.30 へ調整し、人間乗車直後に即閉めしてもガラス前の静かな見守りへ確実に繋がるよう最適化
+ *            - 最終階(2F)の crawler 出現ドアを rightFar 固定とし、左窓 ghost(静見守り) vs 右窓 crawler(ヒビ激突) の左右窓分離を100%保証
+ *            - 全エンティティへガラス窓側(glassSide)・目標レーン(glassTargetLane)の事前プロパティ確保を追加
  *   - [v2.0] (5-Axis Horror Expansion - Phase 4)
  *            - 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
  *            - 新化け物3種(hatWoman / spiralMimic / splitShadow)をシナリオへ組み込み、全20停車階・合計15人生存者保証と1周での全8種登場を両立
@@ -30,7 +34,8 @@ const {
     LIGHT_MODE,
     MONSTER_GLASS_BEHAVIOR,
     SIDE_DOOR_CONFIG,
-    SIDE_DOOR_DRAW_ORDER
+    SIDE_DOOR_DRAW_ORDER,
+    TIMING
 } = await import(`./constants.js${_Q}`);
 
 /**
@@ -152,7 +157,7 @@ function buildSafeDoorFeints(rawFeints, spawns) {
  * 1プレイ分の停車フロアシナリオ群（50階→1階・全20停車階）を生成する
  * - どのシャッフル結果でも必ず合計15人の人間が出現する構成
  *   序盤（固定4階）：3人 ／ 中盤（シャッフル12階）：8人 ／ 終盤（シャッフル3階＋最終階）：4人
- * - 全8種の化け物（現行5種＋新3種）が1周で漏れなく登場
+ * - 全10種の化け物（現行8種＋新2種 dropLurker / sprinter）が1周で漏れなく登場
  * - 全化け物の速度は「見極めてから確実に閉めれば間に合う」適正バランス
  * - 左右6枚のどの部屋ドアから出てくるかリプレイ毎に変化し、空きドアのフェイント開閉も安全連動
  * @returns {Array<object>}
@@ -203,7 +208,7 @@ export function generateRunScenarios() {
         }
     ];
 
-    // 中盤プール（シャッフル12階・合計人間：8人／新化け物3種すべて登場）
+    // 中盤プール（シャッフル12階・合計人間：8人／新化け物2種含む多彩な脅威を配置）
     const mid10HumanDoor = pickRandom(['leftMid', 'rightMid']);
     const mid11Door = pickRandom(['leftFar', 'rightFar']);
     const mid12SecondDoor = pickRandom(['leftNear', 'rightMid']);
@@ -242,13 +247,13 @@ export function generateRunScenarios() {
                 { door: 'leftNear', startTime: 2.35, holdSec: 0.32, peakOpen: 0.58, slam: true }
             ]
         },
-        // 8: 天井を這う化け物（奥2本消灯の暗がりから這い出る）
+        // 8: 天井から落ちる化け物（新種：奥2本消灯の天井潜伏→落下→床這い突進）
         {
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.FAR_OUT,
-            note: '天井を這う化け物',
+            note: '天井から落ちる化け物',
             spawns: [
-                { kind: ENTITY_KIND.CEILING, source: 'far', delay: 0.25, speed: 0.21, lane: 0.0 }
+                { kind: ENTITY_KIND.DROP_LURKER, source: 'far', delay: 0.25, speed: TIMING.DROP_RUSH_SPEED, lane: 0.0 }
             ]
         },
         // 9: 看護師＋背後から赤い服の化け物（化け物通過に合わせて電灯が後ろからパチッと切れる）
@@ -261,7 +266,7 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.05, speed: 0.24, lane: -0.05 }
             ]
         },
-        // 10: 中ほどの部屋から人間＋奥から白い帽子の化け物（新種①：ポ…ポ…音＆静かに見守る）
+        // 10: 中ほどの部屋から人間＋奥から白い帽子の化け物（ポ…ポ…音＆静かに見守る）
         {
             lightMode: LIGHT_MODE.NORMAL,
             lampPattern: LAMP_PATTERN.SINGLE_FLICKER,
@@ -274,7 +279,7 @@ export function generateRunScenarios() {
                 { door: OPPOSITE_DOOR_MAP[mid10HumanDoor], startTime: 0.35, holdSec: 0.28, peakOpen: 0.48, slam: true }
             ]
         },
-        // 11: 奥の部屋から顔が渦の化け物（新種②：擬態第2系統・中央球切れ）
+        // 11: 奥の部屋から顔が渦の化け物（擬態第2系統・中央球切れ）
         {
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.MID_DEAD,
@@ -296,13 +301,13 @@ export function generateRunScenarios() {
                 { door: OPPOSITE_DOOR_MAP[mid12SecondDoor], startTime: 1.15, holdSec: 0.30, peakOpen: 0.52, slam: true }
             ]
         },
-        // 13: 赤色非常灯の中で這い寄る化け物（通過消灯）
+        // 13: 赤色非常灯の中で最奥から猛スピードで疾走する化け物（新種：通過消灯）
         {
             lightMode: LIGHT_MODE.RED_EMERGENCY,
             lampPattern: LAMP_PATTERN.PASS_OUT,
-            note: '這い寄る化け物',
+            note: '疾走する化け物',
             spawns: [
-                { kind: ENTITY_KIND.CRAWLER, source: 'far', delay: 0.15, speed: 0.27, lane: 0.0 }
+                { kind: ENTITY_KIND.SPRINTER, source: 'far', delay: 0.15, speed: 0.43, lane: 0.0 }
             ]
         },
         // 14: 人間の後ろから擬態が紛れ込む
@@ -315,7 +320,7 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.MIMIC, source: 'far', delay: 1.95, speed: 0.20, lane: 0.12, revealDepth: 0.52 }
             ]
         },
-        // 15: 奥の部屋から顔が裂ける化け物（新種③：奥消灯＋逆側ドアチラ開きフェイント）
+        // 15: 奥の部屋から顔が裂ける化け物（奥消灯＋逆側ドアチラ開きフェイント）
         {
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.FAR_OUT,
@@ -327,13 +332,14 @@ export function generateRunScenarios() {
                 { door: OPPOSITE_DOOR_MAP[mid15Door], startTime: 0.35, holdSec: 0.34, peakOpen: 0.56, slam: true }
             ]
         },
-        // 16: 非常灯フロアで順次消灯＆逆側フェイントの中、横の部屋から人間1人
+        // 16: 非常灯フロアで横の部屋から人間1人＋乗車直後に背後へ天井から落ちる化け物（チェイス）
         {
             lightMode: LIGHT_MODE.RED_EMERGENCY,
             lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
-            note: '赤い灯りの中、横の部屋から出た人間',
+            note: '赤い灯りの中、横の部屋から出た人間と天井の化け物',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: mid16Door, delay: 0.55, speed: 0.22 }
+                { kind: ENTITY_KIND.HUMAN, source: mid16Door, delay: 0.55, speed: 0.22 },
+                { kind: ENTITY_KIND.DROP_LURKER, source: 'far', delay: 2.20, speed: TIMING.DROP_RUSH_SPEED, lane: 0.0 }
             ],
             doorFeints: [
                 { door: OPPOSITE_DOOR_MAP[mid16Door], startTime: 1.45, holdSec: 0.38, peakOpen: 0.64, slam: true }
@@ -425,6 +431,7 @@ export function generateRunScenarios() {
             const sp = tpl.spawns[eIdx];
             const isHuman = (sp.kind === ENTITY_KIND.HUMAN);
             const isMonster = !isHuman;
+            const isDropLurker = (sp.kind === ENTITY_KIND.DROP_LURKER);
             if (isHuman) totalHumansOnFloor++;
 
             const style = (typeof sp.forcedStyleIdx === 'number' && HUMAN_STYLES[sp.forcedStyleIdx])
@@ -432,7 +439,9 @@ export function generateRunScenarios() {
                 : pickRandomHumanStyle();
 
             const doorCfg = SIDE_DOOR_CONFIG[sp.source] || null;
-            const startDepth = doorCfg ? doorCfg.spawnDepth : 1.0;
+            const startDepth = isDropLurker
+                ? TIMING.DROP_SPAWN_DEPTH
+                : (doorCfg ? doorCfg.spawnDepth : 1.0);
             const startLane = doorCfg ? doorCfg.lane : (Number.isFinite(sp.lane) ? sp.lane : 0);
             const targetLane = doorCfg ? doorCfg.targetLane : (Number.isFinite(sp.lane) ? sp.lane : 0);
             const glassBehavior = isMonster
@@ -458,6 +467,9 @@ export function generateRunScenarios() {
                 revealDepth: Number.isFinite(sp.revealDepth) ? sp.revealDepth : 0.52,
                 revealed: false,
                 revealTimer: 0,
+                dropPhase: isDropLurker ? 'cling' : '',
+                dropTimer: 0,
+                dropYRatio: isDropLurker ? 0 : 1,
                 phase: Math.random() * Math.PI * 2,
                 stepAccum: 0,
                 cueTimer: 0.35 + Math.random() * 0.30,

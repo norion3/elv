@@ -1,11 +1,14 @@
 /**
  * monsters.js
- * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 5)
+ * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 4)
  * @changes
- *   - [v3.0] constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
- *   - [v3.0] drawTallMonster のガラス前ポーズで首を窓の中央方向へ傾ける(左窓:+0.55rad / 右窓:-0.55rad)よう補正し、顔が金属枠裏へ隠れる幾何バグを解消
- *   - [v3.0] drawCrawler のガラス時 y 座標引き上げを 0.22 → 0.30*unit へ強化し、drawCeilingMonster のガラス時 ceilY を窓上枠に接地する 0.145*viewHeight へ補正
- *   - [v3.0] drawHatWoman のツバ下白い歯笑顔の視認性強化、drawSpiralMimic の渦周囲暗影コントラスト強化、drawSplitShadow の縦裂け開始深度 0.76 → 0.82 調整を実施
+ *   - [v4.0] 拡張描画モジュール(monsters_extra.js)の新化け物描画および新2系統ジャンプスケア演出を循環参照ゼロで外部登録・ディスパッチできる registerExtraMonsterRenderer() / registerExtraJumpscareRenderer() フックを追加
+ *   - [v4.0] drawEntity() および drawJumpscare() に外部登録レジストリ優先参照・委譲ルートを追加（既存の全エンティティ描画・6系統ジャンプスケア描画は無変更）
+ *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 5)
+ *            - constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *            - drawTallMonster のガラス前ポーズで首を窓の中央方向へ傾ける(左窓:+0.55rad / 右窓:-0.55rad)よう補正し、顔が金属枠裏へ隠れる幾何バグを解消
+ *            - drawCrawler のガラス時 y 座標引き上げを 0.22 → 0.30*unit へ強化し、drawCeilingMonster のガラス時 ceilY を窓上枠に接地する 0.145*viewHeight へ補正
+ *            - drawHatWoman のツバ下白い歯笑顔の視認性強化、drawSpiralMimic の渦周囲暗影コントラスト強化、drawSplitShadow の縦裂け開始深度 0.76 → 0.82 調整を実施
  *   - [v2.0] (5-Axis Horror Expansion - Phase 5)
  *            - 全モジュール統一キャッシュバスターに伴い constants.js の参照を ?v=2 へ更新
  *            - 新化け物3種(drawHatWoman: 白い帽子の化け物 / drawSpiralMimic: 顔が渦の化け物 / drawSplitShadow: 顔が裂ける化け物)を実装し MONSTER_RENDERERS へ登録
@@ -17,8 +20,8 @@
  *            - 一般人・擬態(変貌前後)・四つん這い・首折れ長身・赤い服・天井張り付き・ジャンプスケアの全描画をレジストリ化
  *            - 各化け物のガラス窓張り付き専用ポーズとtry-finally/NaN防護を実装
  *
- * 責務：全エンティティ（人間・各化け物）および6系統ジャンプスケアのCanvas 2D描画カタログ提供
- *       ※化け物の見た目改善・新種追加は本ファイルのレジストリを中心に完結可能
+ * 責務：全エンティティ（人間・各化け物）およびジャンプスケアのCanvas 2D描画カタログ提供・拡張描画ディスパッチ
+ *       ※化け物の見た目改善・新種追加は本ファイルおよび monsters_extra.js のレジストリを中心に完結可能
  */
 
 const _Q = new URL(import.meta.url).search;
@@ -1125,7 +1128,7 @@ export function drawSplitShadow(ctx, p, ent, vis, viewHeight) {
 
 /**
  * ============================================================================
- * 化け物＆人間 描画レジストリ（新種追加時はここに1エントリ追加するだけ）
+ * 化け物＆人間 描画レジストリ ＆ 拡張モジュール(monsters_extra.js)登録フック
  * ============================================================================
  */
 export const MONSTER_RENDERERS = Object.freeze({
@@ -1140,6 +1143,34 @@ export const MONSTER_RENDERERS = Object.freeze({
     [ENTITY_KIND.SPLIT_SHADOW]: drawSplitShadow
 });
 
+/** 外部拡張モジュール(monsters_extra.js)から登録されるエンティティ描画マップ（循環参照ゼロ） */
+const _extraMonsterRenderers = Object.create(null);
+
+/** 外部拡張モジュール(monsters_extra.js)から登録されるジャンプスケア描画マップ */
+const _extraJumpscareRenderers = Object.create(null);
+
+/**
+ * 新化け物描画関数を外部モジュール(monsters_extra.js)から登録する
+ * @param {string} kind ENTITY_KIND
+ * @param {(ctx: CanvasRenderingContext2D, p: object, ent: object, vis: number, viewHeight: number) => void} renderer
+ */
+export function registerExtraMonsterRenderer(kind, renderer) {
+    if (typeof kind === 'string' && kind.length > 0 && typeof renderer === 'function') {
+        _extraMonsterRenderers[kind] = renderer;
+    }
+}
+
+/**
+ * 新系統ジャンプスケア描画関数を外部モジュール(monsters_extra.js)から登録する
+ * @param {string} style JUMPSCARE_STYLE
+ * @param {(ctx: CanvasRenderingContext2D, w: number, h: number, ent: object, t: number) => void} renderer
+ */
+export function registerExtraJumpscareRenderer(style, renderer) {
+    if (typeof style === 'string' && style.length > 0 && typeof renderer === 'function') {
+        _extraJumpscareRenderers[style] = renderer;
+    }
+}
+
 /**
  * エンティティ1体を安全に描画する統一エントリ（try-finally + NaN防護）
  * @param {CanvasRenderingContext2D} ctx
@@ -1152,7 +1183,7 @@ export function drawEntity(ctx, p, ent, vis, viewHeight) {
     if (!ent || !p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.scale)) {
         return;
     }
-    const renderer = MONSTER_RENDERERS[ent.kind];
+    const renderer = MONSTER_RENDERERS[ent.kind] || _extraMonsterRenderers[ent.kind];
     if (typeof renderer !== 'function') return;
 
     ctx.save();
@@ -1571,8 +1602,8 @@ function drawJumpscareSplitStatic(ctx, w, h, ent, t) {
 }
 
 /**
- * 化け物がエレベーターに乗り込んでしまった時の6系統ジャンプスケア演出ディスパッチャ
- * （ctx.shadowBlur 撤廃・try-finally保護・秒ベース制御）
+ * 化け物がエレベーターに乗り込んでしまった時のジャンプスケア演出ディスパッチャ
+ * （基本6系統＋monsters_extra.js外部登録系統／ctx.shadowBlur 撤廃・try-finally保護・秒ベース制御）
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} w
  * @param {number} h
@@ -1587,6 +1618,12 @@ export function drawJumpscare(ctx, w, h, ent, jumpscareTimer) {
 
     ctx.save();
     try {
+        const extraRenderer = _extraJumpscareRenderers[style];
+        if (typeof extraRenderer === 'function') {
+            extraRenderer(ctx, w, h, ent, t);
+            return;
+        }
+
         if (style === JUMPSCARE_STYLE.BLACKOUT_PEEK) {
             drawJumpscareBlackoutPeek(ctx, w, h, ent, t);
         } else if (style === JUMPSCARE_STYLE.RED_HAIR) {
