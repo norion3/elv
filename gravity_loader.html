@@ -1,0 +1,227 @@
+<!--
+ * gravity_loader.html
+ * @version v1.0 (Initial Modular Architecture - Phase 12)
+ * @changes
+ *   - GRAVITYマスター設計書(v5.2.0)第1章・第7章準拠のLayer 1 Minimal Loader HTMLを新規作成
+ *   - 公開ベースURL(https://norion3.github.io/elv/)の<base href>および5分キャッシュバスター付き完全絶対URL動的import()を実装
+ *   - iPhone専用viewport・白フラッシュ防止インラインCSS・WebKit完全マスク(input例外含む)・自前CSS初期スピナー(#boot-loader)を実装
+ *   - 読み込み失敗時のエラー画面およびdiv[role="button"]によるキャッシュ回避再試行機能を実装
+ -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <base href="https://norion3.github.io/elv/">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no">
+    <title>50F：最後のエレベーター</title>
+    <style>
+        /* 白フラッシュ防止 ＆ iPhone専用WebKit完全マスク（本体CSS注入前の即時適用） */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        input, textarea {
+            user-select: text;
+            -webkit-user-select: text;
+            touch-action: manipulation;
+            font-size: 16px;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            position: fixed;
+            inset: 0;
+            overscroll-behavior: none;
+            -webkit-overscroll-behavior: none;
+            background-color: #060708;
+            color: #e5e7eb;
+            font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+            -webkit-text-size-adjust: 100%;
+            touch-action: none;
+        }
+
+        /* 初期読み込みスピナー（本体起動完了後に dom_ui.js の dismissBootSpinner() が250msでフェード除去） */
+        #boot-loader {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background-color: #060708;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            padding: 24px;
+            text-align: center;
+        }
+
+        .boot-spinner {
+            width: 36px;
+            height: 36px;
+            border-radius: 9999px;
+            border: 3px solid rgba(255, 255, 255, 0.14);
+            border-top-color: #ef4444;
+            animation: bootSpin 0.85s linear infinite;
+        }
+
+        @keyframes bootSpin {
+            to { transform: rotate(360deg); }
+        }
+
+        .boot-label {
+            font-size: 13px;
+            letter-spacing: 0.08em;
+            color: #a1a1aa;
+        }
+
+        /* 読み込み失敗時の再試行パネル（絵文字不使用・div[role="button"]統一） */
+        #boot-error {
+            display: none;
+            width: 100%;
+            max-width: 280px;
+            background-color: #14171c;
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            border-radius: 14px;
+            padding: 20px;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.75);
+        }
+
+        #boot-error.is-visible {
+            display: flex;
+        }
+
+        .boot-error-title {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 700;
+            color: #f87171;
+        }
+
+        .boot-error-desc {
+            margin: 0;
+            font-size: 13px;
+            line-height: 1.5;
+            color: #d4d4d8;
+        }
+
+        #boot-retry-btn {
+            width: 100%;
+            min-height: 46px;
+            border-radius: 10px;
+            background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+            border: 1px solid rgba(248, 113, 113, 0.45);
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.08s ease;
+        }
+
+        #boot-retry-btn:active {
+            transform: scale(0.97);
+        }
+    </style>
+</head>
+<body>
+    <!-- 初期ロードスピナー＆エラー復旧UI -->
+    <div id="boot-loader" role="status" aria-live="polite">
+        <div id="boot-spinner-wrap" style="display:flex;flex-direction:column;align-items:center;gap:14px;">
+            <div class="boot-spinner" aria-hidden="true"></div>
+            <div class="boot-label">読み込み中…</div>
+        </div>
+
+        <div id="boot-error">
+            <p class="boot-error-title">読み込みに失敗しました</p>
+            <p class="boot-error-desc">通信状態をご確認のうえ、下のボタンから再読み込みしてください。</p>
+            <div id="boot-retry-btn" role="button" tabindex="0">再読み込み</div>
+        </div>
+    </div>
+
+    <!-- Layer 2 本体（GitHub Pages）を完全絶対URL＋5分キャッシュバスターで動的ESModuleロード -->
+    <script type="module">
+        const BASE_URL = 'https://norion3.github.io/elv/';
+
+        const spinnerWrap = document.getElementById('boot-spinner-wrap');
+        const errorPanel = document.getElementById('boot-error');
+        const retryBtn = document.getElementById('boot-retry-btn');
+
+        let isLoading = false;
+        let lastRetryTapMs = 0;
+
+        /**
+         * 初期スピナー表示とエラー表示を切り替える
+         * @param {boolean} hasError
+         */
+        function setErrorVisible(hasError) {
+            if (spinnerWrap) {
+                spinnerWrap.style.display = hasError ? 'none' : 'flex';
+            }
+            if (errorPanel) {
+                errorPanel.classList.toggle('is-visible', hasError);
+            }
+        }
+
+        /**
+         * Layer 2 の main.js を完全絶対URLで動的importする
+         * - 通常起動：5分(300,000ms)単位キャッシュバスター
+         * - 再試行時：即時タイムスタンプでキャッシュを確実に回避
+         * @param {boolean} forceFresh
+         */
+        function loadApplication(forceFresh) {
+            if (isLoading) return;
+            isLoading = true;
+            setErrorVisible(false);
+
+            const cacheBuster = forceFresh
+                ? String(Date.now())
+                : String(Math.floor(Date.now() / 300000));
+            const entryUrl = `${BASE_URL}main.js?v=${cacheBuster}`;
+
+            import(entryUrl)
+                .then(() => {
+                    isLoading = false;
+                })
+                .catch((err) => {
+                    isLoading = false;
+                    console.error('[GravityLoader] Failed to load main.js:', err);
+                    setErrorVisible(true);
+                });
+        }
+
+        // 再読み込みボタン（二重発火防止付き・e.stopPropagation）
+        if (retryBtn) {
+            const handleRetry = (e) => {
+                e.stopPropagation();
+                if (e.type === 'touchend' && e.cancelable) {
+                    e.preventDefault();
+                }
+                const now = performance.now();
+                if (now - lastRetryTapMs < 350) return;
+                lastRetryTapMs = now;
+                loadApplication(true);
+            };
+            retryBtn.addEventListener('touchend', handleRetry, { passive: false });
+            retryBtn.addEventListener('click', handleRetry);
+        }
+
+        // 初回ロード開始
+        loadApplication(false);
+    </script>
+</body>
+</html>

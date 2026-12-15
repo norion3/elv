@@ -1,0 +1,286 @@
+/**
+ * constants.js
+ * @version v1.0 (Initial Modular Architecture - Phase 1)
+ * @changes
+ *   - GRAVITYマスター設計書(v5.2.0)準拠のTier 1共通定数モジュールを新規作成
+ *   - 公開ベースURL(https://norion3.github.io/elv/)、60Hz固定刻み・12.0ms描画上限・6枚部屋ドア定義を実装
+ *   - PlatformDetector(isInAppWebView/hasAgentSDK分離)、SafeStorage、escapeHTML、純粋算術ユーティリティを実装
+ *
+ * 責務：全モジュール共通の不変定数・タイミング規格・環境判定・安全な基本ユーティリティの提供（下位依存なし）
+ */
+
+/** GitHub Pages 公開ベースURL（完全絶対URL・末尾スラッシュ必須） */
+export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
+
+/** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
+export const MODULE_VER = '1';
+
+/** デバッグ機能3層遮断フラグ（本番時は必ず false） */
+export const ENABLE_DEBUG_TOOLS = false;
+
+/** ゲームループ・物理・演出タイミング定数（30Hz / 60Hz / 120Hz 完全一致規格） */
+export const TIMING = Object.freeze({
+    FIXED_FRAME_MS: 1000 / 60,
+    FIXED_DT_SEC: 1 / 60,
+    MAX_FRAME_DELTA_MS: (1000 / 60) * 2,
+    RENDER_INTERVAL_MS: 12.0,
+    MAX_DPR: 2,
+
+    DOOR_OPEN_SEC: 0.48,
+    DOOR_CLOSE_SEC: 0.36,
+    DOOR_BLOCK_OPEN_THRESHOLD: 0.42,
+
+    FLOOR_STEP_SEC: 0.25,
+    JUMPSCARE_SEC: 1.25,
+    CLEAR_MODAL_DELAY_SEC: 1.45,
+    CLEAR_DOOR_OPEN_SEC: 0.85,
+    CLEAR_SUNLIGHT_SEC: 1.2,
+
+    POST_CLOSE_DEFAULT_SEC: 0.28,
+    POST_CLOSE_ALREADY_HIT_SEC: 0.95,
+    POST_CLOSE_MIN_SEC: 0.85,
+    POST_CLOSE_MAX_SEC: 1.45,
+    POST_CLOSE_APPROACH_DEPTH: 0.55,
+
+    ENTITY_ENTRY_DEPTH: 0.055,
+    ENTITY_GLASS_DEPTH: 0.045,
+
+    TOAST_LIFETIME_MS: 1350,
+    TOAST_MAX_VISIBLE: 3
+});
+
+/** ゲーム進行・階数基本定数 */
+export const GAME_CONFIG = Object.freeze({
+    START_FLOOR: 50,
+    GOAL_FLOOR: 1,
+    TOTAL_HUMANS: 15,
+    FLOOR_NUMBERS: Object.freeze([
+        48, 46, 43, 40, 38, 35, 33, 30, 28, 25,
+        23, 20, 18, 16, 13, 11, 9, 7, 4, 2
+    ])
+});
+
+/** ゲーム状態列挙（明示ステート管理） */
+export const GAME_STATE = Object.freeze({
+    TITLE: 'TITLE',
+    MOVING: 'MOVING',
+    OPENING: 'OPENING',
+    OPEN: 'OPEN',
+    CLOSING: 'CLOSING',
+    POST_CLOSE: 'POST_CLOSE',
+    JUMPSCARE: 'JUMPSCARE',
+    GAMEOVER: 'GAMEOVER',
+    CLEAR: 'CLEAR'
+});
+
+/** エンティティ種別列挙 */
+export const ENTITY_KIND = Object.freeze({
+    HUMAN: 'human',
+    CRAWLER: 'crawler',
+    TALL: 'tall',
+    MIMIC: 'mimic',
+    GHOST: 'ghost',
+    CEILING: 'ceiling'
+});
+
+/** 廊下の照明モード列挙 */
+export const LIGHT_MODE = Object.freeze({
+    NORMAL: 'normal',
+    DIM: 'dim',
+    FLICKER: 'flicker',
+    RED_EMERGENCY: 'redEmergency',
+    BLACKOUT_FLICKER: 'blackoutFlicker'
+});
+
+/** 化け物名称（ゲーム内表記を「人間」「化け物」で一貫統一） */
+export const MONSTER_LABELS = Object.freeze({
+    [ENTITY_KIND.CRAWLER]: '這い寄る化け物',
+    [ENTITY_KIND.TALL]: '背の高い化け物',
+    [ENTITY_KIND.MIMIC]: '人間に化けた化け物',
+    [ENTITY_KIND.GHOST]: '赤い服の化け物',
+    [ENTITY_KIND.CEILING]: '天井の化け物'
+});
+
+/** ゲームオーバー時の簡潔な敗因ヒント（iPhone幅で読みやすい2行統一） */
+export const MONSTER_TIPS = Object.freeze({
+    [ENTITY_KIND.MIMIC]: '近づいたときの異変を見たら「閉」を押しましょう。',
+    [ENTITY_KIND.CEILING]: '床だけでなく天井も確認しましょう。',
+    [ENTITY_KIND.CRAWLER]: '見つけたらすぐに「閉」を押しましょう。',
+    [ENTITY_KIND.GHOST]: '人間の後ろもよく確認しましょう。',
+    [ENTITY_KIND.TALL]: '見つけたらすぐに「閉」を押しましょう。'
+});
+
+/** 廊下左右に奥まで並ぶ6枚の部屋ドア定義（手前・中・奥） */
+export const SIDE_DOOR_CONFIG = Object.freeze({
+    leftNear:  Object.freeze({ side: 'left',  t1: 0.72, t2: 0.56, spawnDepth: 0.42, lane: -0.52, targetLane: -0.18, roomSuffix: '01' }),
+    rightNear: Object.freeze({ side: 'right', t1: 0.72, t2: 0.56, spawnDepth: 0.42, lane:  0.52, targetLane:  0.18, roomSuffix: '02' }),
+    leftMid:   Object.freeze({ side: 'left',  t1: 0.45, t2: 0.31, spawnDepth: 0.64, lane: -0.52, targetLane: -0.16, roomSuffix: '03' }),
+    rightMid:  Object.freeze({ side: 'right', t1: 0.45, t2: 0.31, spawnDepth: 0.64, lane:  0.52, targetLane:  0.16, roomSuffix: '04' }),
+    leftFar:   Object.freeze({ side: 'left',  t1: 0.23, t2: 0.12, spawnDepth: 0.84, lane: -0.52, targetLane: -0.14, roomSuffix: '05' }),
+    rightFar:  Object.freeze({ side: 'right', t1: 0.23, t2: 0.12, spawnDepth: 0.84, lane:  0.52, targetLane:  0.14, roomSuffix: '06' })
+});
+
+/** 部屋ドア描画順（奥 → 手前の固定配列で毎フレーム配列生成を防止） */
+export const SIDE_DOOR_DRAW_ORDER = Object.freeze([
+    'leftFar',
+    'rightFar',
+    'leftMid',
+    'rightMid',
+    'leftNear',
+    'rightNear'
+]);
+
+/** 音響エンジン規約・安全パラメータ（音デフォルトOFF必須・iPhoneスピーカー最適化） */
+export const AUDIO_CONFIG = Object.freeze({
+    DEFAULT_ENABLED: false,
+    RECOVERY_GRACE_MS: 300,
+    ZOMBIE_CHECK_WALL_MS: 180,
+    ZOMBIE_MIN_AUDIO_ADVANCE_SEC: 0.001,
+    MASTER_LOWPASS_HZ: 2750,
+    MUTE_FADE_SEC: 0.015,
+    MUTE_SUSPEND_DELAY_MS: 25,
+    MIN_EXP_GAIN: 0.0001,
+    FOOTSTEP_COOLDOWN_MS: 65,
+    IMPACT_COOLDOWN_MS: 85,
+    DUCKING_DURATION_SEC: 0.22,
+    NOISE_BUFFER_SEC: 2.0
+});
+
+/** タッチ入力・iPhone誤操作防止パラメータ */
+export const INPUT_CONFIG = Object.freeze({
+    GHOST_MOUSE_MS: 550,
+    SAFE_TAP_MOVE_PX: 24,
+    SAFE_TAP_DEBOUNCE_MS: 350,
+    DOUBLE_TAP_SUPPRESS_MS: 300,
+    CLOSE_BTN_PRESS_FEEDBACK_MS: 120
+});
+
+/**
+ * 環境判定（GRAVITYアプリ内WebView判定 と AgentSDK存在判定 の厳格分離）
+ * - isInAppWebView: --safe-top の 52px / 8px 分岐に使用
+ * - hasAgentSDK: SDK有無の判定に使用（本ゲームはシングル専用だが共通基盤として保持）
+ */
+export const PlatformDetector = (() => {
+    const hasWindow = typeof window !== 'undefined';
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    const hasAgentSDK = hasWindow && typeof window.AgentSDK !== 'undefined';
+    const isGravityUA = /gravity/i.test(ua);
+    const isIOS = /(iPhone|iPad|iPod)/i.test(ua);
+    const isIOSWebView = isIOS && !/Safari\//i.test(ua);
+    const isInAppWebView = hasAgentSDK || isGravityUA || isIOSWebView;
+    return Object.freeze({ hasAgentSDK, isInAppWebView, isIOS });
+})();
+
+/**
+ * localStorage 安全ラッパー（iOS WebViewの制限・プライベートモード例外防護）
+ */
+export const SafeStorage = {
+    _mem: new Map(),
+    get(key, fallback = null) {
+        try {
+            const v = window.localStorage.getItem(key);
+            return v !== null ? v : fallback;
+        } catch (_) {
+            return this._mem.has(key) ? this._mem.get(key) : fallback;
+        }
+    },
+    set(key, val) {
+        const strVal = String(val);
+        this._mem.set(key, strVal);
+        try {
+            window.localStorage.setItem(key, strVal);
+        } catch (_) {
+            // ストレージ例外時はメモリフォールバックのみで安全継続
+        }
+    }
+};
+
+/**
+ * XSS完全防止HTMLエスケープ
+ * @param {unknown} str
+ * @returns {string}
+ */
+export function escapeHTML(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/**
+ * 数値クランプ（NaN / Infinity 防護付き）
+ * @param {number} val
+ * @param {number} min
+ * @param {number} max
+ * @returns {number}
+ */
+export function clamp(val, min, max) {
+    if (!Number.isFinite(val)) return min;
+    if (val < min) return min;
+    if (val > max) return max;
+    return val;
+}
+
+/**
+ * 線形補間
+ * @param {number} a
+ * @param {number} b
+ * @param {number} t
+ * @returns {number}
+ */
+export function lerp(a, b, t) {
+    return a + (b - a) * t;
+}
+
+/**
+ * 純粋算術の小数第1位丸め（toFixed禁止・文字列生成ゼロ）
+ * @param {number} v
+ * @returns {number}
+ */
+export function round1(v) {
+    return Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
+}
+
+/**
+ * 16進数カラー文字列をRGB整数タプルへ変換（キャッシュ付き）
+ */
+const _hexRgbCache = new Map();
+export function parseHexRGB(hex) {
+    let cached = _hexRgbCache.get(hex);
+    if (cached) return cached;
+    const clean = hex.charCodeAt(0) === 35 ? hex.slice(1) : hex;
+    const num = parseInt(clean, 16) || 0;
+    cached = Object.freeze([(num >> 16) & 255, (num >> 8) & 255, num & 255]);
+    _hexRgbCache.set(hex, cached);
+    return cached;
+}
+
+/**
+ * 距離・照明係数に応じた暗さ補正RGB文字列を返す（8段階量子化キャッシュでGC削減）
+ * @param {string} hex
+ * @param {number} factor
+ * @returns {string}
+ */
+const _shadedColorCache = new Map();
+export function shadeHexColor(hex, factor) {
+    const f = clamp(factor, 0.15, 1.0);
+    // 20段階（0.05刻み）に量子化してキャッシュヒット率を極大化
+    const q = Math.round(f * 20);
+    const cacheKey = `${hex}_${q}`;
+    let result = _shadedColorCache.get(cacheKey);
+    if (result) return result;
+
+    const rgb = parseHexRGB(hex);
+    const ratio = q / 20;
+    const r = (rgb[0] * ratio) | 0;
+    const g = (rgb[1] * ratio) | 0;
+    const b = (rgb[2] * ratio) | 0;
+    result = `rgb(${r},${g},${b})`;
+    if (_shadedColorCache.size > 512) {
+        _shadedColorCache.clear();
+    }
+    _shadedColorCache.set(cacheKey, result);
+    return result;
+}
