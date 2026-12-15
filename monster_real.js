@@ -1,12 +1,15 @@
 /**
  * monster_real.js
- * @version v5.0 (Plan A: Real Icon Monster - Phase 4)
+ * @version v6.0 (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 3)
  * @changes
- *   - [v5.0] 1匹だけのリアル怪物(realMonster: 異質な化け物)専用のハイブリッド描画・演出モジュールを新規作成
- *   - [v5.0] import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v5.0] デフォルトで monster_real_art.js の高精細焼き込み2ポーズ(approach / glass: 片手5本指を窓へ添えるポーズ)を即時使用しつつ、GitHubルート直下に外部透過画像(asset_real_monster.webp)が配置されていれば自動で切り替えるハイブリッド機構を実装（404・オフライン時も停止ゼロ）
- *   - [v5.0] 事前確保オフスクリーンCanvas(384x576px)での source-atop 環境光＆非常灯ティント馴染み合成（GCゼロ）、歩行揺れ・呼吸伸縮・監視カメラ風グリッチ、左右窓に応じた片手上げポーズ自動反転＆窓内精密収容オフセットを実装
- *   - [v5.0] 専用ジャンプスケア演出 JUMPSCARE_STYLE.REAL_STARE（ゼロ距離ズームイン＋監視カメラ砂嵐ノイズ＋0.86s無音カット暗転＆白目残像）を実装し、monsters.js へ自己登録
+ *   - [v6.0] 実機動画(00:40)で確認された drawJumpscareRealStare() の重複白目円オーバーレイ(drawGlowCircle重ね描き)を撤廃し、焼き込み済みの鋭く冷たい極小の瞳がそのままゼロ距離へ迫る本来のリアル質感へ修正
+ *   - [v6.0] drawJumpscareRealStare() の 0.86s 無音暗転後に残る白目残像を極小サイズ(coreR: 2.5 / glowR: 11)および頭部傾き位置(cy: 0.48h / eyeTiltY: spread*0.36)へ統一
+ *   - [v5.0] (Plan A: Real Icon Monster - Phase 4)
+ *            - 1匹だけのリアル怪物(realMonster: 異質な化け物)専用のハイブリッド描画・演出モジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - デフォルトで monster_real_art.js の高精細焼き込み2ポーズ(approach / glass: 片手5本指を窓へ添えるポーズ)を即時使用しつつ、GitHubルート直下に外部透過画像(asset_real_monster.webp)が配置されていれば自動で切り替えるハイブリッド機構を実装（404・オフライン時も停止ゼロ）
+ *            - 事前確保オフスクリーンCanvas(384x576px)での source-atop 環境光＆非常灯ティント馴染み合成（GCゼロ）、歩行揺れ・呼吸伸縮・監視カメラ風グリッチ、左右窓に応じた片手上げポーズ自動反転＆窓内精密収容オフセットを実装
+ *            - 専用ジャンプスケア演出 JUMPSCARE_STYLE.REAL_STARE（ゼロ距離ズームイン＋監視カメラ砂嵐ノイズ＋0.86s無音カット暗転＆白目残像）を実装し、monsters.js へ自己登録
  *
  * 責務：リアル怪物(realMonster)のハイブリッド画像管理・環境光合成描画・専用ジャンプスケア演出の提供
  *       ※Tier 2モジュールとして Tier 1(constants / world_state)および同層下位(monsters / monster_real_art)のみ参照（循環参照ゼロ）
@@ -395,7 +398,7 @@ export function drawRealMonster(ctx, p, ent, vis, viewHeight) {
 /**
  * ============================================================================
  * 2. 専用ジャンプスケア演出：JUMPSCARE_STYLE.REAL_STARE
- *    - 0.00s〜0.86s：リアル怪物の頭部がゼロ距離まで一気に迫り、監視カメラ砂嵐ノイズが走る
+ *    - 0.00s〜0.86s：リアル怪物の頭部が焼き込み済みの鋭い極小の瞳のままゼロ距離まで迫り、監視カメラ砂嵐ノイズが走る
  *    - 0.86s〜1.30s：音声の無音カット(0.86s)に完全同期して漆黒暗転、極小の白い瞳の残像だけが一瞬残って消える
  * ============================================================================
  */
@@ -411,7 +414,7 @@ export function drawRealMonster(ctx, p, ent, vis, viewHeight) {
 function drawJumpscareRealStare(ctx, w, h, ent, t) {
     const cutSec = 0.86;
 
-    // 0.86s以降：音声の無音カットと完全同期した漆黒暗転＋2つの冷たい白目の残像フェード
+    // 0.86s以降：音声の無音カットと完全同期した漆黒暗転＋2つの極小冷白目の残像フェード
     if (t >= cutSec) {
         ctx.fillStyle = '#020204';
         ctx.fillRect(0, 0, w, h);
@@ -419,10 +422,11 @@ function drawJumpscareRealStare(ctx, w, h, ent, t) {
         const afterglow = 1 - clamp((t - cutSec) / 0.22, 0, 1);
         if (afterglow > 0.02) {
             const cx = w * 0.5;
-            const cy = h * 0.46;
+            const cy = h * 0.48;
             const spread = Math.min(w, h) * 0.125;
-            drawGlowCircle(ctx, cx - spread, cy - 8, 4.5, 22, '#f4fbff', '200,235,248', afterglow);
-            drawGlowCircle(ctx, cx + spread, cy + 8, 4.5, 22, '#f4fbff', '200,235,248', afterglow * 0.92);
+            const eyeTiltY = spread * 0.36;
+            drawGlowCircle(ctx, cx - spread, cy - eyeTiltY, 2.5, 11, '#f4fbff', '200,235,248', afterglow);
+            drawGlowCircle(ctx, cx + spread, cy + eyeTiltY, 2.5, 11, '#f4fbff', '200,235,248', afterglow * 0.92);
         }
         return;
     }
@@ -432,7 +436,7 @@ function drawJumpscareRealStare(ctx, w, h, ent, t) {
     ctx.fillStyle = coldFlash ? '#10171d' : '#030507';
     ctx.fillRect(0, 0, w, h);
 
-    // 頭部ズームイン演出
+    // 頭部ズームイン演出（焼き込み済みの鋭く冷たい極小の瞳をそのまま活かす）
     const resolved = resolveRealMonsterSource({ hitGlass: false, phase: 0 });
     const progress = clamp(t / 0.55, 0, 1);
     const ease = 1 - Math.pow(1 - progress, 2.6);
@@ -467,16 +471,6 @@ function drawJumpscareRealStare(ctx, w, h, ent, t) {
         } finally {
             ctx.restore();
         }
-    }
-
-    // ゼロ距離で鋭く輝く2つの白い瞳をわずかに強調（非外部画像時）
-    if (!resolved.isExternal) {
-        const spread = Math.min(w, h) * (0.09 + ease * 0.045);
-        const eyeTiltY = spread * 0.34;
-        const coreR = 5.5 + ease * 3.5;
-        const glowR = 24 + ease * 18;
-        drawGlowCircle(ctx, cx - spread, cy - eyeTiltY, coreR, glowR, '#ffffff', '210,240,255', 0.92);
-        drawGlowCircle(ctx, cx + spread, cy + eyeTiltY, coreR, glowR, '#ffffff', '210,240,255', 0.88);
     }
 
     // 監視カメラの激しい横走査線・砂嵐ノイズ（終盤ほど濃く乱れる）

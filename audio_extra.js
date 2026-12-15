@@ -1,16 +1,19 @@
 /**
  * audio_extra.js
- * @version v5.0 (Plan A: Real Icon Monster - Phase 2)
+ * @version v6.0 (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 2)
  * @changes
- *   - [v5.0] 1匹だけのリアル怪物(realMonster: 異質な化け物)専用の低周波監視カメラ気配音 playRealPresence(proximity, delaySec, pan) を追加し audioExtra へ公開
- *   - [v5.0] リアル怪物専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_STARE(重低音ドローン＋監視カメラ砂嵐ノイズ＋微弱耳鳴り＋急激な無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
+ *   - [v6.0] 2体目のリアル怪物(realHood: 布を被った化け物)専用の布擦れ＆湿った吐息気配音 playClothWhisper(proximity, delaySec, pan) を追加し audioExtra へ公開
+ *   - [v6.0] realHood 専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_HOOD_PEEK(低い不協和唸り＋布覆い被さり＆監視カメラ砂嵐ノイズ＋至近距離の掠れ吐息＋急激な無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
+ *   - [v5.0] (Plan A: Real Icon Monster - Phase 2)
+ *            - 1匹だけのリアル怪物(realMonster: 異質な化け物)専用の低周波監視カメラ気配音 playRealPresence(proximity, delaySec, pan) を追加し audioExtra へ公開
+ *            - リアル怪物専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_STARE(重低音ドローン＋監視カメラ砂嵐ノイズ＋微弱耳鳴り＋急激な無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
  *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 3)
  *            - 新化け物2種(dropLurker: 天井から落ちる化け物 / sprinter: 疾走する化け物)専用の拡張音響モジュールを新規作成
  *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
  *            - 天井軋み音(playCeilingCreak)・落下風切り＋床着地衝撃音(playDropThud)・高速連続ダッシュ足音(playSprintFootstep)を実装（ステレオ定位・聴覚保護・onended完全解放）
  *            - 新2系統ジャンプスケア音(JUMPSCARE_STYLE.CEILING_DROP / JUMPSCARE_STYLE.SPEED_BLUR)を audioEngine.registerExtraJumpscareHandler() へ自己登録
  *
- * 責務：追加化け物（dropLurker / sprinter / realMonster）固有の効果音および専用ジャンプスケア音のリアルタイム波形合成
+ * 責務：追加化け物（dropLurker / sprinter / realMonster / realHood）固有の効果音および専用ジャンプスケア音のリアルタイム波形合成
  *       ※audioEngine._getExtraPlayContext() 経由で安全ガード・マスターLPF・コンプレッサーを共用（循環参照ゼロ）
  */
 
@@ -100,6 +103,26 @@ export const EXTRA_SOUND_RECIPES = Object.freeze({
         dur: 0.62
     }),
 
+    /** 2体目のリアル怪物(realHood)専用の布擦れ＆湿った吐息気配音 */
+    clothWhisper: Object.freeze({
+        rustleStartHz: 680,
+        rustleEndHz: 420,
+        rustleQ: 2.0,
+        minGain: 0.045,
+        maxGain: 0.17,
+        rustleDur: 0.54,
+        breathDelaySec: 0.11,
+        breathStartHz: 1180,
+        breathEndHz: 740,
+        breathQ: 3.4,
+        breathMaxGain: 0.11,
+        breathDur: 0.42,
+        throatStartHz: 126,
+        throatEndHz: 94,
+        throatFilterHz: 240,
+        throatMaxGain: 0.075
+    }),
+
     /** 新ジャンプスケア系統7：天井崩落落下型(dropLurker) */
     jumpscareCeilingDrop: Object.freeze({
         crackStartHz: 1920,
@@ -151,6 +174,26 @@ export const EXTRA_SOUND_RECIPES = Object.freeze({
         ringHz: 2480,
         ringGain: 0.075,
         cutDur: 0.86
+    }),
+
+    /** 新ジャンプスケア系統10：ボロ布フード斜め覗き込み・暗転呑み込み型(realHood) */
+    jumpscareRealHoodPeek: Object.freeze({
+        droneHz1: 82,
+        droneHz2: 88,
+        droneFilterStartHz: 380,
+        droneFilterEndHz: 175,
+        droneGain: 0.28,
+        shroudStartHz: 1450,
+        shroudEndHz: 320,
+        shroudQ: 1.5,
+        shroudGain: 0.34,
+        gaspDelaySec: 0.06,
+        gaspStartHz: 2080,
+        gaspEndHz: 860,
+        gaspQ: 2.8,
+        gaspGain: 0.22,
+        gaspDur: 0.38,
+        cutDur: 0.90
     })
 });
 
@@ -163,6 +206,9 @@ let lastDropThudWallMs = 0;
 
 /** リアル怪物気配音の重複発火ガード */
 let lastRealPresenceWallMs = 0;
+
+/** 布擦れ＆吐息気配音の重複発火ガード */
+let lastClothWhisperWallMs = 0;
 
 /**
  * ============================================================================
@@ -434,7 +480,7 @@ export function playSprintFootstep(proximity = 0.5, delaySec = 0, pan = 0) {
 
 /**
  * ============================================================================
- * 3. 1匹だけのリアル怪物（realMonster）用：監視カメラ低周波気配音
+ * 3. 1匹目のリアル怪物（realMonster）用：監視カメラ低周波気配音
  * ============================================================================
  */
 
@@ -529,7 +575,110 @@ export function playRealPresence(proximity = 0.5, delaySec = 0, pan = 0) {
 
 /**
  * ============================================================================
- * 4. 拡張ジャンプスケア音群（audioEngine へ自己登録）
+ * 4. 2体目のリアル怪物（realHood）用：布擦れ＆湿った吐息気配音
+ * ============================================================================
+ */
+
+/**
+ * ボロ布が床や壁に擦れるかすれ音＋途切れ途切れの湿った吐息気配音（ステレオ定位対応）
+ * @param {number} [proximity=0.5] 0..1
+ * @param {number} [delaySec=0]
+ * @param {number} [pan=0]
+ */
+export function playClothWhisper(proximity = 0.5, delaySec = 0, pan = 0) {
+    const extra = audioEngine._getExtraPlayContext();
+    if (!extra) return;
+
+    const nowWall = performance.now();
+    if (nowWall - lastClothWhisperWallMs < 320) return;
+    lastClothWhisperWallMs = nowWall;
+
+    const { ctx, noiseBuffer, createPanBus, getSideGainFactor, safeDisconnectAll, safeExpVal } = extra;
+    const r = EXTRA_SOUND_RECIPES.clothWhisper;
+    const t0 = ctx.currentTime + Math.max(0, delaySec);
+    const prox = clamp(proximity, 0.05, 1.0);
+    const sideFactor = getSideGainFactor(t0);
+    const rustlePeak = safeExpVal((r.minGain + prox * (r.maxGain - r.minGain)) * sideFactor);
+
+    try {
+        const { dest, panner } = createPanBus(pan);
+
+        // レイヤー1：古びたボロ布を引きずる低くかすれた擦れノイズ
+        if (noiseBuffer) {
+            const cSrc = ctx.createBufferSource();
+            cSrc.buffer = noiseBuffer;
+            const cFilter = ctx.createBiquadFilter();
+            cFilter.type = 'bandpass';
+            cFilter.frequency.setValueAtTime(r.rustleStartHz * (0.92 + Math.random() * 0.16), t0);
+            cFilter.frequency.exponentialRampToValueAtTime(r.rustleEndHz, t0 + r.rustleDur);
+            cFilter.Q.value = r.rustleQ;
+
+            const cGain = ctx.createGain();
+            cGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            cGain.gain.linearRampToValueAtTime(rustlePeak, t0 + 0.12);
+            cGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.rustleDur);
+
+            cSrc.connect(cFilter);
+            cFilter.connect(cGain);
+            cGain.connect(dest);
+            cSrc.onended = () => safeDisconnectAll([cSrc, cFilter, cGain, panner]);
+            cSrc.start(t0);
+            cSrc.stop(t0 + r.rustleDur + 0.025);
+
+            // レイヤー2：フードの奥から漏れる湿った掠れ吐息（わずかに遅れて抜ける）
+            const bt = t0 + r.breathDelaySec;
+            const bSrc = ctx.createBufferSource();
+            bSrc.buffer = noiseBuffer;
+            const bFilter = ctx.createBiquadFilter();
+            bFilter.type = 'bandpass';
+            bFilter.frequency.setValueAtTime(r.breathStartHz * (0.94 + Math.random() * 0.12), bt);
+            bFilter.frequency.exponentialRampToValueAtTime(r.breathEndHz, bt + r.breathDur);
+            bFilter.Q.value = r.breathQ;
+
+            const bGain = ctx.createGain();
+            const breathVol = safeExpVal(r.breathMaxGain * (0.25 + prox * 0.75) * sideFactor);
+            bGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, bt);
+            bGain.gain.linearRampToValueAtTime(breathVol, bt + 0.09);
+            bGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, bt + r.breathDur);
+
+            bSrc.connect(bFilter);
+            bFilter.connect(bGain);
+            bGain.connect(dest);
+            bSrc.onended = () => safeDisconnectAll([bSrc, bFilter, bGain]);
+            bSrc.start(bt);
+            bSrc.stop(bt + r.breathDur + 0.02);
+        }
+
+        // レイヤー3：かすれた低い喉鳴り気配（三角波＋ローパス）
+        const tOsc = ctx.createOscillator();
+        const tFilter = ctx.createBiquadFilter();
+        const tGain = ctx.createGain();
+        const bt = t0 + r.breathDelaySec * 0.8;
+
+        tOsc.type = 'triangle';
+        tOsc.frequency.setValueAtTime(r.throatStartHz, bt);
+        tOsc.frequency.exponentialRampToValueAtTime(r.throatEndHz, bt + r.breathDur);
+
+        tFilter.type = 'lowpass';
+        tFilter.frequency.setValueAtTime(r.throatFilterHz, bt);
+
+        const throatVol = safeExpVal(r.throatMaxGain * (0.20 + prox * 0.80) * sideFactor);
+        tGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, bt);
+        tGain.gain.linearRampToValueAtTime(throatVol, bt + 0.10);
+        tGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, bt + r.breathDur);
+
+        tOsc.connect(tFilter);
+        tFilter.connect(tGain);
+        tGain.connect(dest);
+        tOsc.onended = () => safeDisconnectAll([tOsc, tFilter, tGain, noiseBuffer ? null : panner]);
+        tOsc.start(bt);
+        tOsc.stop(bt + r.breathDur + 0.025);
+    } catch (_) {}
+}
+
+/**
+ * ============================================================================
+ * 5. 拡張ジャンプスケア音群（audioEngine へ自己登録）
  * ============================================================================
  */
 
@@ -780,15 +929,115 @@ function playJumpscareRealStare(extra, t0) {
     rOsc.stop(cutT + 0.02);
 }
 
+/**
+ * 系統10：ボロ布フード斜め覗き込み・暗転呑み込み型ジャンプスケア音（realHood）
+ * - 低い不協和唸り＋布が覆い被さる重い擦れ＆監視カメラ砂嵐ノイズ＋至近距離の掠れ吐息 → 急激な無音カット
+ * @param {object} extra
+ * @param {number} t0
+ */
+function playJumpscareRealHoodPeek(extra, t0) {
+    const { ctx, sfxBus, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
+    const r = EXTRA_SOUND_RECIPES.jumpscareRealHoodPeek;
+    const cutT = t0 + r.cutDur;
+
+    // 1. 低い不協和唸り（cutDur で急停止）
+    const dOsc1 = ctx.createOscillator();
+    const dOsc2 = ctx.createOscillator();
+    const dFilter = ctx.createBiquadFilter();
+    const dGain = ctx.createGain();
+
+    dOsc1.type = 'sawtooth';
+    dOsc1.frequency.setValueAtTime(r.droneHz1, t0);
+    dOsc1.frequency.linearRampToValueAtTime(r.droneHz1 * 0.84, cutT);
+
+    dOsc2.type = 'triangle';
+    dOsc2.frequency.setValueAtTime(r.droneHz2, t0);
+    dOsc2.frequency.linearRampToValueAtTime(r.droneHz2 * 0.90, cutT);
+
+    dFilter.type = 'lowpass';
+    dFilter.frequency.setValueAtTime(r.droneFilterStartHz, t0);
+    dFilter.frequency.exponentialRampToValueAtTime(r.droneFilterEndHz, cutT);
+
+    dGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+    dGain.gain.linearRampToValueAtTime(safeExpVal(r.droneGain), t0 + 0.06);
+    dGain.gain.setValueAtTime(safeExpVal(r.droneGain * 0.88), cutT - 0.02);
+    dGain.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, cutT);
+
+    dOsc1.connect(dFilter);
+    dOsc2.connect(dFilter);
+    dFilter.connect(dGain);
+    dGain.connect(sfxBus);
+
+    let cleaned = false;
+    const cleanupDrone = () => {
+        if (cleaned) return;
+        cleaned = true;
+        safeDisconnectAll([dOsc1, dOsc2, dFilter, dGain]);
+    };
+    dOsc1.onended = cleanupDrone;
+    dOsc1.start(t0);
+    dOsc2.start(t0);
+    dOsc1.stop(cutT + 0.025);
+    dOsc2.stop(cutT + 0.025);
+
+    if (noiseBuffer) {
+        // 2. ボロ布が視界を飲み込む重い擦れ＋監視カメラ砂嵐ノイズ（cutDur で無音カット）
+        const sSrc = ctx.createBufferSource();
+        sSrc.buffer = noiseBuffer;
+        const sFilter = ctx.createBiquadFilter();
+        sFilter.type = 'bandpass';
+        sFilter.frequency.setValueAtTime(r.shroudStartHz, t0);
+        sFilter.frequency.exponentialRampToValueAtTime(r.shroudEndHz, cutT);
+        sFilter.Q.value = r.shroudQ;
+
+        const sGain = ctx.createGain();
+        sGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+        sGain.gain.linearRampToValueAtTime(safeExpVal(r.shroudGain), t0 + 0.05);
+        sGain.gain.setValueAtTime(safeExpVal(r.shroudGain * 0.86), cutT - 0.02);
+        sGain.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, cutT);
+
+        sSrc.connect(sFilter);
+        sFilter.connect(sGain);
+        sGain.connect(sfxBus);
+        sSrc.onended = () => safeDisconnectAll([sSrc, sFilter, sGain]);
+        sSrc.start(t0);
+        sSrc.stop(cutT + 0.02);
+
+        // 3. 至近距離で耳元に吹きかかる湿った掠れ吐息
+        const gt = t0 + r.gaspDelaySec;
+        const gSrc = ctx.createBufferSource();
+        gSrc.buffer = noiseBuffer;
+        const gFilter = ctx.createBiquadFilter();
+        gFilter.type = 'bandpass';
+        gFilter.frequency.setValueAtTime(r.gaspStartHz, gt);
+        gFilter.frequency.exponentialRampToValueAtTime(r.gaspEndHz, gt + r.gaspDur);
+        gFilter.Q.value = r.gaspQ;
+
+        const gGain = ctx.createGain();
+        gGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, gt);
+        gGain.gain.linearRampToValueAtTime(safeExpVal(r.gaspGain), gt + 0.05);
+        gGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, gt + r.gaspDur);
+
+        gSrc.connect(gFilter);
+        gFilter.connect(gGain);
+        gGain.connect(sfxBus);
+        gSrc.onended = () => safeDisconnectAll([gSrc, gFilter, gGain]);
+        gSrc.start(gt);
+        gSrc.stop(gt + r.gaspDur + 0.02);
+    }
+}
+
 // ロード完了時に audioEngine へ拡張ジャンプスケア音群を自己登録
 audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.CEILING_DROP, playJumpscareCeilingDrop);
 audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.SPEED_BLUR, playJumpscareSpeedBlur);
 audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.REAL_STARE, playJumpscareRealStare);
+audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.REAL_HOOD_PEEK, playJumpscareRealHoodPeek);
 
 /** 拡張音響APIまとめオブジェクト（simulation.js からの参照用） */
 export const audioExtra = Object.freeze({
     playCeilingCreak,
     playDropThud,
     playSprintFootstep,
-    playRealPresence
+    playRealPresence,
+    playClothWhisper
 });

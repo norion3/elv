@@ -1,9 +1,12 @@
 /**
  * constants.js
- * @version v5.0 (Plan A: Real Icon Monster - Phase 1)
+ * @version v6.0 (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 1)
  * @changes
- *   - [v5.0] キャッシュバージョン MODULE_VER を '5' へ更新
- *   - [v5.0] 1匹だけのリアル怪物(REAL_MONSTER: 異質な化け物)を ENTITY_KIND・MONSTER_GLASS_BEHAVIOR(STARE)・JUMPSCARE_STYLE(REAL_STARE)・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS へ追加
+ *   - [v6.0] キャッシュバージョン MODULE_VER を '6' へ更新
+ *   - [v6.0] 2体目のリアル怪物(REAL_HOOD: 布を被った化け物)を ENTITY_KIND・MONSTER_GLASS_BEHAVIOR(STARE)・JUMPSCARE_STYLE(REAL_HOOD_PEEK)・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS へ追加
+ *   - [v5.0] (Plan A: Real Icon Monster - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '5' へ更新
+ *            - 1匹だけのリアル怪物(REAL_MONSTER: 異質な化け物)を ENTITY_KIND・MONSTER_GLASS_BEHAVIOR(STARE)・JUMPSCARE_STYLE(REAL_STARE)・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS へ追加
  *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '4' へ更新
  *            - 新化け物2種(DROP_LURKER: 天井から落ちる化け物 / SPRINTER: 疾走する化け物)を ENTITY_KIND・MONSTER_GLASS_BEHAVIOR(BANG)・JUMPSCARE_STYLE(CEILING_DROP / SPEED_BLUR)・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS へ追加
@@ -28,7 +31,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '5';
+export const MODULE_VER = '6';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -95,7 +98,7 @@ export const GAME_STATE = Object.freeze({
     CLEAR: 'CLEAR'
 });
 
-/** エンティティ種別列挙（人間1種＋化け物11種） */
+/** エンティティ種別列挙（人間1種＋化け物12種） */
 export const ENTITY_KIND = Object.freeze({
     HUMAN: 'human',
     CRAWLER: 'crawler',
@@ -108,7 +111,8 @@ export const ENTITY_KIND = Object.freeze({
     SPLIT_SHADOW: 'splitShadow',
     DROP_LURKER: 'dropLurker',
     SPRINTER: 'sprinter',
-    REAL_MONSTER: 'realMonster'
+    REAL_MONSTER: 'realMonster',
+    REAL_HOOD: 'realHood'
 });
 
 /** 廊下の照明モード列挙 */
@@ -151,10 +155,11 @@ export const MONSTER_GLASS_BEHAVIOR = Object.freeze({
     [ENTITY_KIND.CEILING]: GLASS_BEHAVIOR.STARE,
     [ENTITY_KIND.HAT_WOMAN]: GLASS_BEHAVIOR.STARE,
     [ENTITY_KIND.SPLIT_SHADOW]: GLASS_BEHAVIOR.STARE,
-    [ENTITY_KIND.REAL_MONSTER]: GLASS_BEHAVIOR.STARE
+    [ENTITY_KIND.REAL_MONSTER]: GLASS_BEHAVIOR.STARE,
+    [ENTITY_KIND.REAL_HOOD]: GLASS_BEHAVIOR.STARE
 });
 
-/** 化け物侵入時の9系統ゲームオーバー襲撃演出スタイル */
+/** 化け物侵入時の10系統ゲームオーバー襲撃演出スタイル */
 export const JUMPSCARE_STYLE = Object.freeze({
     BITE: 'bite',
     BLACKOUT_PEEK: 'blackoutPeek',
@@ -164,7 +169,8 @@ export const JUMPSCARE_STYLE = Object.freeze({
     SPLIT_STATIC: 'splitStatic',
     CEILING_DROP: 'ceilingDrop',
     SPEED_BLUR: 'speedBlur',
-    REAL_STARE: 'realStare'
+    REAL_STARE: 'realStare',
+    REAL_HOOD_PEEK: 'realHoodPeek'
 });
 
 /** 化け物種別ごとの襲撃演出スタイルマップ */
@@ -179,7 +185,8 @@ export const MONSTER_JUMPSCARE_STYLE = Object.freeze({
     [ENTITY_KIND.SPLIT_SHADOW]: JUMPSCARE_STYLE.SPLIT_STATIC,
     [ENTITY_KIND.DROP_LURKER]: JUMPSCARE_STYLE.CEILING_DROP,
     [ENTITY_KIND.SPRINTER]: JUMPSCARE_STYLE.SPEED_BLUR,
-    [ENTITY_KIND.REAL_MONSTER]: JUMPSCARE_STYLE.REAL_STARE
+    [ENTITY_KIND.REAL_MONSTER]: JUMPSCARE_STYLE.REAL_STARE,
+    [ENTITY_KIND.REAL_HOOD]: JUMPSCARE_STYLE.REAL_HOOD_PEEK
 });
 
 /** 化け物名称（ゲーム内表記を「人間」「化け物」で一貫統一） */
@@ -194,7 +201,8 @@ export const MONSTER_LABELS = Object.freeze({
     [ENTITY_KIND.SPLIT_SHADOW]: '顔が裂ける化け物',
     [ENTITY_KIND.DROP_LURKER]: '天井から落ちる化け物',
     [ENTITY_KIND.SPRINTER]: '疾走する化け物',
-    [ENTITY_KIND.REAL_MONSTER]: '異質な化け物'
+    [ENTITY_KIND.REAL_MONSTER]: '異質な化け物',
+    [ENTITY_KIND.REAL_HOOD]: '布を被った化け物'
 });
 
 /** ゲームオーバー時の簡潔な敗因ヒント（iPhone幅で読みやすい2行統一） */
@@ -209,7 +217,8 @@ export const MONSTER_TIPS = Object.freeze({
     [ENTITY_KIND.SPLIT_SHADOW]: '白い影が近づいたときの変化に注意しましょう。',
     [ENTITY_KIND.DROP_LURKER]: '天井の異変と落下音に気づいたらすぐ「閉」を押しましょう。',
     [ENTITY_KIND.SPRINTER]: '猛スピードの足音と人影を見たら迷わず「閉」を押しましょう。',
-    [ENTITY_KIND.REAL_MONSTER]: '暗闇の向こうに潜む異質な人影を見たらすぐ「閉」を押しましょう。'
+    [ENTITY_KIND.REAL_MONSTER]: '暗闇の向こうに潜む異質な人影を見たらすぐ「閉」を押しましょう。',
+    [ENTITY_KIND.REAL_HOOD]: 'ボロ布を被った不気味な人影を見たらすぐ「閉」を押しましょう。'
 });
 
 /** 廊下左右に奥まで並ぶ6枚の部屋ドア定義（手前・中・奥） */

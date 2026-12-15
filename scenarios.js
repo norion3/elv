@@ -1,8 +1,10 @@
 /**
  * scenarios.js
- * @version v5.0 (Plan A: Real Icon Monster - Phase 5)
+ * @version v6.0 (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 6)
  * @changes
- *   - [v5.0] 全20停車階・合計15人生存者保証を維持したまま、終盤#18を1匹だけのリアル怪物(realMonster: 異質な化け物)専用階(LIGHT_MODE.BLACKOUT_FLICKER ＋ LAMP_PATTERN.ALL_ON / source: 'far' / delay: 0.25 / speed: 0.18)へ更新し、1周で全11種の化け物全員と遭遇できる構成へ拡張
+ *   - [v6.0] 全20停車階・合計15人生存者保証を維持したまま、中盤#5を2体目のリアル怪物(realHood: 布を被った化け物)専用階(LIGHT_MODE.DIM ＋ LAMP_PATTERN.MID_DEAD / source: 'far' / delay: 0.25 / speed: 0.19)へ更新し、中盤(realHood)＋終盤(realMonster)の2体分散配置および1周での全12種化け物遭遇を両立
+ *   - [v5.0] (Plan A: Real Icon Monster - Phase 5)
+ *            - 全20停車階・合計15人生存者保証を維持したまま、終盤#18を1匹だけのリアル怪物(realMonster: 異質な化け物)専用階(LIGHT_MODE.BLACKOUT_FLICKER ＋ LAMP_PATTERN.ALL_ON / source: 'far' / delay: 0.25 / speed: 0.18)へ更新し、1周で全11種の化け物全員と遭遇できる構成へ拡張
  *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 6)
  *            - 全20停車階・合計15人生存者保証を維持したまま新化け物2種を組み込み、1周で全10種の化け物と遭遇できる構成へ拡張
  *            - 中盤#8へ dropLurker(単体・奥2本消灯)、中盤#13へ sprinter(赤色非常灯・最奥 speed:0.43)、中盤#16へ人間乗車直後(delay:2.20)の dropLurker チェイスを配置
@@ -159,7 +161,7 @@ function buildSafeDoorFeints(rawFeints, spawns) {
  * 1プレイ分の停車フロアシナリオ群（50階→1階・全20停車階）を生成する
  * - どのシャッフル結果でも必ず合計15人の人間が出現する構成
  *   序盤（固定4階）：3人 ／ 中盤（シャッフル12階）：8人 ／ 終盤（シャッフル3階＋最終階）：4人
- * - 全11種の化け物（現行10種＋1匹だけのリアル怪物 realMonster）が1周で漏れなく登場
+ * - 全12種の化け物（現行11種＋2体目のリアル怪物 realHood）が1周で漏れなく登場
  * - 全化け物の速度は「見極めてから確実に閉めれば間に合う」適正バランス
  * - 左右6枚のどの部屋ドアから出てくるかリプレイ毎に変化し、空きドアのフェイント開閉も安全連動
  * @returns {Array<object>}
@@ -210,7 +212,7 @@ export function generateRunScenarios() {
         }
     ];
 
-    // 中盤プール（シャッフル12階・合計人間：8人／新化け物2種含む多彩な脅威を配置）
+    // 中盤プール（シャッフル12階・合計人間：8人／2体目のリアル怪物 realHood 含む多彩な脅威を配置）
     const mid10HumanDoor = pickRandom(['leftMid', 'rightMid']);
     const mid11Door = pickRandom(['leftFar', 'rightFar']);
     const mid12SecondDoor = pickRandom(['leftNear', 'rightMid']);
@@ -218,13 +220,13 @@ export function generateRunScenarios() {
     const mid16Door = pickRandom(['leftMid', 'rightMid']);
 
     const midPool = [
-        // 5: 擬態（中央球切れ地帯を抜けるタイミングで変貌・変貌後約1.8秒以上の判断猶予）
+        // 5: 中央球切れの薄暗い廊下からゆっくり現れる2体目のリアル怪物（布を被った化け物）
         {
-            lightMode: LIGHT_MODE.NORMAL,
+            lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.MID_DEAD,
-            note: '人間に化けた化け物',
+            note: '布を被った化け物',
             spawns: [
-                { kind: ENTITY_KIND.MIMIC, source: 'far', delay: 0.2, speed: 0.19, lane: 0.0, revealDepth: 0.52 }
+                { kind: ENTITY_KIND.REAL_HOOD, source: 'far', delay: 0.25, speed: 0.19, lane: 0.0 }
             ]
         },
         // 6: 2人連続で走ってくる人間
@@ -365,7 +367,7 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.CEILING, source: 'far', delay: 2.75, speed: 0.24, lane: 0.0 }
             ]
         },
-        // 18: 暗闇点滅の中で最奥から静かに迫る1匹だけのリアル怪物（異質な化け物）
+        // 18: 暗闇点滅の中で最奥から静かに迫る1匹目のリアル怪物（異質な化け物）
         {
             lightMode: LIGHT_MODE.BLACKOUT_FLICKER,
             lampPattern: LAMP_PATTERN.ALL_ON,
