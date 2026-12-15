@@ -1,12 +1,14 @@
 /**
  * dom_ui.js
- * @version v1.0 (Initial Modular Architecture - Phase 9)
+ * @version v1.1 (Start Screen Single-Line Message Update - Phase 2)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)第7章準拠のTier 4 DOM構築・UI同期・画面自動調節モジュールを新規作成
- *   - 全UIアイコン(音量ON/OFF・下向き矢印・人物・閉ボタン三角矢印)を絵文字不使用のインラインSVGで自前描画
- *   - 前回値キャッシュ比較による変化フレーム限定HUD更新(syncHUD)とcleanup()確実回収付きトーストを実装
- *   - オプティカルセンター動的カード配置(rAFデバウンス)およびupdateLayout(visualViewport・--safe-top環境分岐・キーボード保護・DPR最大2x)を実装
- *   - 全アクションボタンをdiv[role="button"]で統一、XSS防止(escapeHTML/textContent)および初回音量案内パルスを実装
+ *   - [v1.1] 開始画面(#title-card)の3行ルール文を1行収容＆誤解防止の案Aへ更新（複数体出現・乗せたら終了を明記）
+ *   - [v1.0] (Initial Modular Architecture - Phase 9)
+ *            - GRAVITYマスター設計書(v5.2.0)第7章準拠のTier 4 DOM構築・UI同期・画面自動調節モジュールを新規作成
+ *            - 全UIアイコン(音量ON/OFF・下向き矢印・人物・閉ボタン三角矢印)を絵文字不使用のインラインSVGで自前描画
+ *            - 前回値キャッシュ比較による変化フレーム限定HUD更新(syncHUD)とcleanup()確実回収付きトーストを実装
+ *            - オプティカルセンター動的カード配置(rAFデバウンス)およびupdateLayout(visualViewport・--safe-top環境分岐・キーボード保護・DPR最大2x)を実装
+ *            - 全アクションボタンをdiv[role="button"]で統一、XSS防止(escapeHTML/textContent)および初回音量案内パルスを実装
  *
  * 責務：アプリDOMの自律マウント、HUD・モーダル・トーストの安全な更新制御、およびiPhone画面サイズの自動調節
  */
@@ -181,15 +183,15 @@ export function mountDOM() {
                             <ul class="elv-rule-list">
                                 <li class="elv-rule-item">
                                     <span class="elv-rule-dot elv-dot-amber" aria-hidden="true"></span>
-                                    <span><strong class="elv-em-amber">人間</strong>を乗せて1階を目指します（全${GAME_CONFIG.TOTAL_HUMANS}人）</span>
+                                    <span><strong class="elv-em-amber">人間</strong>だけを乗せて1階へ（全${GAME_CONFIG.TOTAL_HUMANS}人）</span>
                                 </li>
                                 <li class="elv-rule-item">
                                     <span class="elv-rule-dot elv-dot-red" aria-hidden="true"></span>
-                                    <span><strong class="elv-em-red">化け物</strong>は「閉」で防ぎます（1体で終了）</span>
+                                    <span><strong class="elv-em-red">化け物</strong>は「閉」で防ぐ（乗せたら終了）</span>
                                 </li>
                                 <li class="elv-rule-item">
                                     <span class="elv-rule-dot elv-dot-zinc" aria-hidden="true"></span>
-                                    <span>奥・天井・左右の扉をよく見て判断しましょう</span>
+                                    <span>複数体や奥・天井・左右の扉に注意</span>
                                 </li>
                             </ul>
                             <div id="start-btn" class="elv-action-btn elv-btn-red" role="button" tabindex="0">

@@ -1,12 +1,14 @@
 /**
  * style.js
- * @version v1.0 (Initial Modular Architecture - Phase 8)
+ * @version v1.1 (Start Screen Single-Line Layout Optimization - Phase 1)
  * @changes
- *   - GRAVITYマスター設計書(v5.2.0)第7章準拠のTier 4自前CSS注入モジュールを新規作成
- *   - 外部CDN(Tailwind CSS / Google Fonts)を完全廃止し、システムフォント＋完全自前CSSへ移行
- *   - iPhone専用WebKitマスク(user-select/callout/overscroll遮断、input例外＆16pxズーム防止)を実装
- *   - backdrop-filterを完全撤廃し純半透明rgbaのみを使用、HUDヘッダー(z-index:60)常時操作構造を実装
- *   - 金属パネル・7セグ風LED発光・物理「閉」ボタン・音量ボタン初回案内パルス・オプティカル整列を実装
+ *   - [v1.1] 開始画面ルール文を全iPhone機種(SE〜Pro Max)で1行収容できるよう、.elv-overlay 左右余白(14px)・.elv-card 最大幅(344px)＆左右余白(16px)・.elv-rule-list 左右余白(13px)＆フォントサイズ(clamp(12px, 3.4vw, 13px))・.elv-rule-item 縦中央揃え＆間隔(8px)・.elv-rule-dot サイズ(7px)を最適化
+ *   - [v1.0] (Initial Modular Architecture - Phase 8)
+ *            - GRAVITYマスター設計書(v5.2.0)第7章準拠のTier 4自前CSS注入モジュールを新規作成
+ *            - 外部CDN(Tailwind CSS / Google Fonts)を完全廃止し、システムフォント＋完全自前CSSへ移行
+ *            - iPhone専用WebKitマスク(user-select/callout/overscroll遮断、input例外＆16pxズーム防止)を実装
+ *            - backdrop-filterを完全撤廃し純半透明rgbaのみを使用、HUDヘッダー(z-index:60)常時操作構造を実装
+ *            - 金属パネル・7セグ風LED発光・物理「閉」ボタン・音量ボタン初回案内パルス・オプティカル整列を実装
  *
  * 責務：アプリ全体のCSSルールを同期的にDOMへ1回だけ注入する（重複注入防止・外部CDN非依存）
  */
@@ -511,7 +513,7 @@ html, body {
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    padding: 0 20px 20px 20px;
+    padding: 0 14px 20px 14px;
     background-color: rgba(0, 0, 0, 0.78);
     touch-action: none;
     overscroll-behavior: none;
@@ -527,9 +529,9 @@ html, body {
 
 .elv-card {
     width: 100%;
-    max-width: 324px;
+    max-width: 344px;
     border-radius: 16px;
-    padding: 20px;
+    padding: 20px 16px;
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -549,7 +551,7 @@ html, body {
 .elv-rule-list {
     list-style: none;
     margin: 0;
-    padding: 16px;
+    padding: 16px 13px;
     background-color: #0d0f12;
     border: 1px solid #27272a;
     border-radius: 12px;
@@ -557,22 +559,21 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 11px;
-    font-size: 14px;
+    font-size: clamp(12px, 3.4vw, 13px);
     color: #e4e4e7;
     line-height: 1.4;
 }
 
 .elv-rule-item {
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    align-items: center;
+    gap: 8px;
 }
 
 .elv-rule-dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 9999px;
-    margin-top: 6px;
     flex-shrink: 0;
 }
 
