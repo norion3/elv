@@ -1,9 +1,13 @@
 /**
  * audio.js
- * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 2)
+ * @version v14.0 (Realistic Elevator Door Audio - Phase 2)
  * @changes
- *   - [v4.0] 拡張音響モジュール(audio_extra.js)へ安全に再生コンテキスト・バス・ノイズ・ステレオパン・ダッキング機能を提供する _getExtraPlayContext() を追加（事前確保オブジェクト再利用でGCゼロ）
- *   - [v4.0] 新系統ジャンプスケア音(CEILING_DROP / SPEED_BLUR)を外部登録・委譲するための registerExtraJumpscareHandler() および playJumpscare() 委譲フックを追加
+ *   - [v14.0] SOUND_RECIPES.doorSlide を古びた高層ビルの重厚な鉄扉向け 5 レイヤー構成へ刷新（SF高音撤廃・glassImpact の約 60% 音圧抑制・重いレール＆ローラー走行音の閉鎖瞬間急停止・古い扉駆動モーター減速・鉄扉衝突「ドスン」・ゴムパッキン＆鉄箱胴鳴り・+48ms 後の低い電磁ロック「…ガタン」、および控えめな開放音へ統一）
+ *   - [v14.0] playDoorSlide(isOpening, delaySec = 0, durationScale = 1.0) へ後方互換の物理スケール同期引数を追加し、専用サブゲイン doorBus による 15ms クリーン上書き停止機構および最長ノード終了時の完全解放を実装
+ *   - [v14.0] stopAllLoops() および playJumpscare() 冒頭へアクティブ扉音の即時停止(_stopActiveDoorSlide(true))を追加し、離脱・ミュート・侵入ジャンプスケア中の予約済み扉音漏れを完全に遮断（他の全音種・ループ・5経路復旧ロジックは完全無変更）
+ *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 2)
+ *            - 拡張音響モジュール(audio_extra.js)へ安全に再生コンテキスト・バス・ノイズ・ステレオパン・ダッキング機能を提供する _getExtraPlayContext() を追加（事前確保オブジェクト再利用でGCゼロ）
+ *            - 新系統ジャンプスケア音(CEILING_DROP / SPEED_BLUR)を外部登録・委譲するための registerExtraJumpscareHandler() および playJumpscare() 委譲フックを追加
  *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 3)
  *            - constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
  *            - 実機動画フィードバック対応として lampHum を正弦波バラスト音(sine 100Hz + triangle 200Hz / lowpass 220Hz / maxGain 0.014)へ調整しブザー感を解消
@@ -116,22 +120,86 @@ export const SOUND_RECIPES = Object.freeze({
         ])
     }),
 
-    /** 金属ドアのスライド開閉音＋閉鎖時ロック衝撃 */
+    /** 重厚な金属エレベーター扉の5レイヤー開閉音（古びた高層ビル仕様・物理閉鎖同期） */
     doorSlide: Object.freeze({
-        openFreqStart: 270,
-        openFreqEnd: 430,
-        closeFreqStart: 390,
-        closeFreqEnd: 185,
-        noiseQ: 3.1,
-        noiseGain: 0.15,
-        dur: 0.46,
-        lockDelay: 0.29,
-        lockBodyStartHz: 132,
-        lockBodyEndHz: 56,
-        lockOverStartHz: 210,
-        lockOverEndHz: 88,
-        lockGain: 0.26,
-        lockDur: 0.15
+        /** 物理同期基準時間（秒） */
+        closeBaseImpactSec: 0.315,
+        closeSlideStopLeadSec: 0.005,
+        closeSlideCutFadeSec: 0.022,
+        openBaseStopSec: 0.385,
+        openSlowExtraRate: 0.492,
+        cancelFadeSec: 0.015,
+        cancelCleanupDelayMs: 25,
+
+        /** Layer 1：重いレール＆ローラー走行 */
+        rollerCloseStartHz: 150,
+        rollerCloseEndHz: 105,
+        rollerCloseGain: 0.14,
+        rollerOpenStartHz: 110,
+        rollerOpenEndHz: 155,
+        rollerOpenGain: 0.12,
+        rollerQ: 1.4,
+
+        railCloseStartHz: 560,
+        railCloseEndHz: 280,
+        railCloseGain: 0.065,
+        railOpenStartHz: 290,
+        railOpenEndHz: 540,
+        railOpenGain: 0.055,
+        railQ: 2.0,
+
+        /** Layer 2：古い扉駆動モーター（elevatorHum と同系統） */
+        motorCloseStartHz: 86,
+        motorCloseEndHz: 68,
+        motorCloseGain: 0.042,
+        motorOpenStartHz: 70,
+        motorOpenEndHz: 88,
+        motorOpenGain: 0.038,
+        motorLowpassHz: 200,
+
+        /** Layer 3：鉄扉衝突ボディ（ドスン／glassImpact の約 60% 音圧） */
+        impactBodyStartHz: 108,
+        impactBodyEndHz: 40,
+        impactBodyGain: 0.28,
+        impactBodyDur: 0.21,
+        impactOverStartHz: 162,
+        impactOverEndHz: 64,
+        impactOverFilterHz: 340,
+        impactOverGain: 0.11,
+        impactOverDur: 0.14,
+
+        /** Layer 4：ゴムパッキン圧着＆鉄箱胴鳴り */
+        thudStartHz: 220,
+        thudEndHz: 105,
+        thudQ: 1.2,
+        thudGain: 0.20,
+        thudDur: 0.14,
+        boxResHz: 440,
+        boxResQ: 3.8,
+        boxResGain: 0.075,
+        boxResDur: 0.15,
+
+        /** Layer 5：上部電磁ロック（+48ms 後の低い「…ガタン」・SF高音ゼロ） */
+        latchOffsetSec: 0.048,
+        latchNoiseStartHz: 1120,
+        latchNoiseEndHz: 620,
+        latchNoiseQ: 2.4,
+        latchNoiseGain: 0.11,
+        latchNoiseDur: 0.068,
+        latchBodyStartHz: 250,
+        latchBodyEndHz: 108,
+        latchBodyGain: 0.10,
+        latchBodyDur: 0.075,
+
+        /** 開放時の初動ロック解除 ＆ 戸袋全開ストッパー（控えめ設計） */
+        openUnlockHz: 1380,
+        openUnlockQ: 2.6,
+        openUnlockGain: 0.085,
+        openUnlockDur: 0.045,
+        openStopStartHz: 128,
+        openStopEndHz: 58,
+        openStopGain: 0.11,
+        openStopDur: 0.09
     }),
 
     /** ガラス窓激突（化け物：重低音ボディ＋倍音アタック＋ガラス軋み／人間：切ない2連ノック） */
@@ -369,6 +437,10 @@ class ElevatorAudioEngine {
         this._lampHumStopTimer = null;
         this._shouldResumeLampHum = false;
         this._lampHumLevel = 0;
+
+        /** アクティブな扉開閉音(doorBus)管理＆フェード破棄中セッション追跡 */
+        this._activeDoorSession = null;
+        this._dyingDoorSessions = new Set();
 
         /** 15msフェードミュート後のsuspendタイマー */
         this._muteSuspendTimer = null;
@@ -872,15 +944,76 @@ class ElevatorAudioEngine {
     }
 
     /**
+     * アクティブな扉開閉音セッション(doorBus)を安全に停止・解放する
+     * - immediate=true ：即座に全ノードを停止・切断（stopAllLoops / playJumpscare 用）
+     * - immediate=false：doorBus.gain を 15ms フェードアウト後、25ms 後に全ノード停止・切断（未来予約ノードも例外ゼロで遮断）
+     * @param {boolean} [immediate=false]
+     */
+    _stopActiveDoorSlide(immediate = false) {
+        const disposeSession = (session) => {
+            if (!session || session.cleaned) return;
+            session.cleaned = true;
+            if (session.timerId !== null) {
+                clearTimeout(session.timerId);
+                session.timerId = null;
+            }
+            this._dyingDoorSessions.delete(session);
+            const nodes = session.nodes;
+            for (let i = 0; i < nodes.length; i++) {
+                const n = nodes[i];
+                if (!n) continue;
+                try {
+                    if (typeof n.stop === 'function') n.stop();
+                } catch (_) {}
+            }
+            safeDisconnectAll(nodes);
+        };
+
+        if (immediate && this._dyingDoorSessions.size > 0) {
+            const dying = Array.from(this._dyingDoorSessions);
+            for (let i = 0; i < dying.length; i++) {
+                disposeSession(dying[i]);
+            }
+        }
+
+        const current = this._activeDoorSession;
+        if (!current) return;
+        this._activeDoorSession = null;
+
+        if (immediate || !this._ctx || this._ctx.state !== 'running') {
+            disposeSession(current);
+            return;
+        }
+
+        const r = SOUND_RECIPES.doorSlide;
+        try {
+            const now = this._ctx.currentTime;
+            current.bus.gain.cancelScheduledValues(now);
+            current.bus.gain.setValueAtTime(safeExpVal(current.bus.gain.value), now);
+            current.bus.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, now + r.cancelFadeSec);
+        } catch (_) {
+            disposeSession(current);
+            return;
+        }
+
+        this._dyingDoorSessions.add(current);
+        current.timerId = setTimeout(() => {
+            disposeSession(current);
+        }, r.cancelCleanupDelayMs);
+    }
+
+    /**
      * ========================================================================
      * 持続ループ音制御（セッション終了・離脱時は必ず stopAllLoops() で完全解放）
      * ========================================================================
      */
 
     /**
-     * すべての持続ループ音（駆動音・蛍光灯環境ハム）を即時停止・ノード参照null解放する
+     * すべての持続ループ音（駆動音・蛍光灯環境ハム）およびアクティブな扉開閉音を即時停止・ノード参照null解放する
      */
     stopAllLoops() {
+        this._stopActiveDoorSlide(true);
+
         if (this._humStopTimer !== null) {
             clearTimeout(this._humStopTimer);
             this._humStopTimer = null;
@@ -1326,70 +1459,303 @@ class ElevatorAudioEngine {
     }
 
     /**
-     * 金属ドアのスライド開閉音（閉鎖時は金属ロック衝撃音付き）
+     * 重厚な金属エレベーター扉の5レイヤー開閉音（物理スケール同期・doorBus クリーン上書き停止対応）
+     * - 閉鎖時：重いレール＆ローラー＋古い扉モーターが閉鎖瞬間に急停止 → 鉄扉衝突「ドスン」＋パッキン＆鉄箱胴鳴り → +48ms 後に低い電磁ロック「…ガタン」
+     * - 開放時：控えめなロック解除 → 重いローラー＆モーター走行 → 戸袋ストッパー収束
      * @param {boolean} isOpening
      * @param {number} [delaySec=0]
+     * @param {number} [durationScale=1.0] 現在の扉開度や1Fクリア開放に合わせた物理時間スケール
      */
-    playDoorSlide(isOpening, delaySec = 0) {
+    playDoorSlide(isOpening, delaySec = 0, durationScale = 1.0) {
         const ctx = this._getPlayableAudio();
         if (!ctx || !this._sfxBus || !this._noiseBuffer) return;
+
+        // 途中キャンセル閉鎖等で前の扉音が残っている場合は 15ms でクリーン上書き停止
+        this._stopActiveDoorSlide(false);
+
         const r = SOUND_RECIPES.doorSlide;
         const t0 = ctx.currentTime + Math.max(0, delaySec);
+        const scale = clamp(Number.isFinite(durationScale) ? durationScale : 1.0, 0.18, 2.0);
 
         try {
-            const src = ctx.createBufferSource();
-            src.buffer = this._noiseBuffer;
+            const doorBus = ctx.createGain();
+            doorBus.gain.setValueAtTime(1.0, ctx.currentTime);
+            doorBus.connect(this._sfxBus);
 
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.frequency.setValueAtTime(isOpening ? r.openFreqStart : r.closeFreqStart, t0);
-            filter.frequency.linearRampToValueAtTime(isOpening ? r.openFreqEnd : r.closeFreqEnd, t0 + r.dur * 0.9);
-            filter.Q.value = r.noiseQ;
+            const nodes = [doorBus];
+            const session = {
+                bus: doorBus,
+                nodes,
+                timerId: null,
+                cleaned: false
+            };
+            this._activeDoorSession = session;
 
-            const gain = ctx.createGain();
-            gain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
-            gain.gain.linearRampToValueAtTime(r.noiseGain, t0 + 0.07);
-            gain.gain.linearRampToValueAtTime(r.noiseGain * 0.72, t0 + r.dur * 0.72);
-            gain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+            const finalizeSession = () => {
+                if (session.cleaned) return;
+                session.cleaned = true;
+                if (session.timerId !== null) {
+                    clearTimeout(session.timerId);
+                    session.timerId = null;
+                }
+                if (this._activeDoorSession === session) {
+                    this._activeDoorSession = null;
+                }
+                this._dyingDoorSessions.delete(session);
+                safeDisconnectAll(session.nodes);
+            };
 
-            src.connect(filter);
-            filter.connect(gain);
-            gain.connect(this._sfxBus);
-            src.onended = () => safeDisconnectAll([src, filter, gain]);
-            src.start(t0);
-            src.stop(t0 + r.dur + 0.03);
+            const travelDur = isOpening
+                ? (scale > 1.0
+                    ? (r.openBaseStopSec + (scale - 1.0) * r.openSlowExtraRate)
+                    : (r.openBaseStopSec * scale))
+                : (r.closeBaseImpactSec * scale);
 
-            // 閉鎖完了時の「ガチャン」という重低音＋倍音ロック衝撃
-            if (!isOpening) {
-                const lt = t0 + r.lockDelay;
+            const slideEnd = isOpening
+                ? (t0 + travelDur + 0.005)
+                : (t0 + travelDur + r.closeSlideStopLeadSec);
+            const attackSec = Math.min(0.045, travelDur * 0.28);
+            const cutStart = Math.max(t0 + attackSec, slideEnd - r.closeSlideCutFadeSec);
 
-                const bodyOsc = ctx.createOscillator();
-                const bodyGain = ctx.createGain();
-                bodyOsc.type = 'triangle';
-                bodyOsc.frequency.setValueAtTime(r.lockBodyStartHz, lt);
-                bodyOsc.frequency.exponentialRampToValueAtTime(r.lockBodyEndHz, lt + r.lockDur);
-                bodyGain.gain.setValueAtTime(r.lockGain, lt);
-                bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, lt + r.lockDur);
-                bodyOsc.connect(bodyGain);
-                bodyGain.connect(this._sfxBus);
-                bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain]);
-                bodyOsc.start(lt);
-                bodyOsc.stop(lt + r.lockDur + 0.02);
+            // --- Layer 1A：重い滑車・ローラーの低域転がりノイズ ---
+            const rollerSrc = ctx.createBufferSource();
+            rollerSrc.buffer = this._noiseBuffer;
+            const rollerFilter = ctx.createBiquadFilter();
+            rollerFilter.type = 'bandpass';
+            rollerFilter.frequency.setValueAtTime(isOpening ? r.rollerOpenStartHz : r.rollerCloseStartHz, t0);
+            rollerFilter.frequency.linearRampToValueAtTime(isOpening ? r.rollerOpenEndHz : r.rollerCloseEndHz, slideEnd);
+            rollerFilter.Q.value = r.rollerQ;
 
-                const overOsc = ctx.createOscillator();
-                const overGain = ctx.createGain();
-                overOsc.type = 'square';
-                overOsc.frequency.setValueAtTime(r.lockOverStartHz, lt);
-                overOsc.frequency.exponentialRampToValueAtTime(r.lockOverEndHz, lt + r.lockDur * 0.65);
-                overGain.gain.setValueAtTime(r.lockGain * 0.28, lt);
-                overGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, lt + r.lockDur * 0.7);
-                overOsc.connect(overGain);
-                overGain.connect(this._sfxBus);
-                overOsc.onended = () => safeDisconnectAll([overOsc, overGain]);
-                overOsc.start(lt);
-                overOsc.stop(lt + r.lockDur + 0.01);
+            const rollerPeak = isOpening ? r.rollerOpenGain : r.rollerCloseGain;
+            const rollerGain = ctx.createGain();
+            rollerGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            rollerGain.gain.linearRampToValueAtTime(rollerPeak, t0 + attackSec);
+            rollerGain.gain.linearRampToValueAtTime(rollerPeak * 0.82, cutStart);
+            rollerGain.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, slideEnd);
+
+            rollerSrc.connect(rollerFilter);
+            rollerFilter.connect(rollerGain);
+            rollerGain.connect(doorBus);
+            rollerSrc.onended = () => safeDisconnectAll([rollerSrc, rollerFilter, rollerGain]);
+            rollerSrc.start(t0);
+            rollerSrc.stop(slideEnd + 0.015);
+            nodes.push(rollerSrc, rollerFilter, rollerGain);
+
+            // --- Layer 1B：金属レールの低い擦過ノイズ ---
+            const railSrc = ctx.createBufferSource();
+            railSrc.buffer = this._noiseBuffer;
+            const railFilter = ctx.createBiquadFilter();
+            railFilter.type = 'bandpass';
+            railFilter.frequency.setValueAtTime(isOpening ? r.railOpenStartHz : r.railCloseStartHz, t0);
+            railFilter.frequency.linearRampToValueAtTime(isOpening ? r.railOpenEndHz : r.railCloseEndHz, slideEnd);
+            railFilter.Q.value = r.railQ;
+
+            const railPeak = isOpening ? r.railOpenGain : r.railCloseGain;
+            const railGain = ctx.createGain();
+            railGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            railGain.gain.linearRampToValueAtTime(railPeak, t0 + attackSec);
+            railGain.gain.linearRampToValueAtTime(railPeak * 0.72, cutStart);
+            railGain.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, slideEnd);
+
+            railSrc.connect(railFilter);
+            railFilter.connect(railGain);
+            railGain.connect(doorBus);
+            railSrc.onended = () => safeDisconnectAll([railSrc, railFilter, railGain]);
+            railSrc.start(t0);
+            railSrc.stop(slideEnd + 0.015);
+            nodes.push(railSrc, railFilter, railGain);
+
+            // --- Layer 2：古い扉駆動モーターの低い唸り（閉鎖直前の減速感） ---
+            const motorOsc = ctx.createOscillator();
+            const motorFilter = ctx.createBiquadFilter();
+            const motorGain = ctx.createGain();
+            motorOsc.type = 'sawtooth';
+            motorOsc.frequency.setValueAtTime(isOpening ? r.motorOpenStartHz : r.motorCloseStartHz, t0);
+            motorOsc.frequency.linearRampToValueAtTime(isOpening ? r.motorOpenEndHz : r.motorCloseEndHz, slideEnd);
+
+            motorFilter.type = 'lowpass';
+            motorFilter.frequency.setValueAtTime(r.motorLowpassHz, t0);
+            motorFilter.Q.value = 0.9;
+
+            const motorPeak = isOpening ? r.motorOpenGain : r.motorCloseGain;
+            motorGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            motorGain.gain.linearRampToValueAtTime(motorPeak, t0 + attackSec);
+            motorGain.gain.linearRampToValueAtTime(motorPeak * 0.75, cutStart);
+            motorGain.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, slideEnd);
+
+            motorOsc.connect(motorFilter);
+            motorFilter.connect(motorGain);
+            motorGain.connect(doorBus);
+            motorOsc.onended = () => safeDisconnectAll([motorOsc, motorFilter, motorGain]);
+            motorOsc.start(t0);
+            motorOsc.stop(slideEnd + 0.015);
+            nodes.push(motorOsc, motorFilter, motorGain);
+
+            if (isOpening) {
+                // 開放初動：控えめな金属ロック解除音「カチャッ」
+                const unlockSrc = ctx.createBufferSource();
+                unlockSrc.buffer = this._noiseBuffer;
+                const unlockFilter = ctx.createBiquadFilter();
+                unlockFilter.type = 'bandpass';
+                unlockFilter.frequency.setValueAtTime(r.openUnlockHz, t0);
+                unlockFilter.Q.value = r.openUnlockQ;
+
+                const unlockGain = ctx.createGain();
+                unlockGain.gain.setValueAtTime(safeExpVal(r.openUnlockGain), t0);
+                unlockGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.openUnlockDur);
+
+                unlockSrc.connect(unlockFilter);
+                unlockFilter.connect(unlockGain);
+                unlockGain.connect(doorBus);
+                unlockSrc.onended = () => safeDisconnectAll([unlockSrc, unlockFilter, unlockGain]);
+                unlockSrc.start(t0);
+                unlockSrc.stop(t0 + r.openUnlockDur + 0.015);
+                nodes.push(unlockSrc, unlockFilter, unlockGain);
+
+                // 全開完了：戸袋へ収まる控えめなストッパー音（最長終了ノードでセッション完全解放）
+                const st = t0 + travelDur;
+                const stopOsc = ctx.createOscillator();
+                const stopGain = ctx.createGain();
+                stopOsc.type = 'triangle';
+                stopOsc.frequency.setValueAtTime(r.openStopStartHz, st);
+                stopOsc.frequency.exponentialRampToValueAtTime(r.openStopEndHz, st + r.openStopDur);
+
+                stopGain.gain.setValueAtTime(safeExpVal(r.openStopGain), st);
+                stopGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + r.openStopDur);
+
+                stopOsc.connect(stopGain);
+                stopGain.connect(doorBus);
+                stopOsc.onended = finalizeSession;
+                stopOsc.start(st);
+                stopOsc.stop(st + r.openStopDur + 0.02);
+                nodes.push(stopOsc, stopGain);
+                return;
             }
-        } catch (_) {}
+
+            // 閉鎖完了瞬間：Layer 3〜5 で「ドスン…ガタン」の重厚な鉄扉密閉を合成
+            const it = t0 + travelDur;
+
+            // --- Layer 3A：鉄扉衝突の実効低音ボディ（ドスン・最長終了ノードでセッション完全解放） ---
+            const bodyOsc = ctx.createOscillator();
+            const bodyGain = ctx.createGain();
+            bodyOsc.type = 'triangle';
+            bodyOsc.frequency.setValueAtTime(r.impactBodyStartHz, it);
+            bodyOsc.frequency.exponentialRampToValueAtTime(r.impactBodyEndHz, it + r.impactBodyDur);
+
+            bodyGain.gain.setValueAtTime(safeExpVal(r.impactBodyGain), it);
+            bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, it + r.impactBodyDur);
+
+            bodyOsc.connect(bodyGain);
+            bodyGain.connect(doorBus);
+            bodyOsc.onended = finalizeSession;
+            bodyOsc.start(it);
+            bodyOsc.stop(it + r.impactBodyDur + 0.025);
+            nodes.push(bodyOsc, bodyGain);
+
+            // --- Layer 3B：iPhoneスピーカー向け低域倍音補強 ---
+            const overOsc = ctx.createOscillator();
+            const overFilter = ctx.createBiquadFilter();
+            const overGain = ctx.createGain();
+            overOsc.type = 'triangle';
+            overOsc.frequency.setValueAtTime(r.impactOverStartHz, it);
+            overOsc.frequency.exponentialRampToValueAtTime(r.impactOverEndHz, it + r.impactOverDur);
+
+            overFilter.type = 'lowpass';
+            overFilter.frequency.setValueAtTime(r.impactOverFilterHz, it);
+
+            overGain.gain.setValueAtTime(safeExpVal(r.impactOverGain), it);
+            overGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, it + r.impactOverDur);
+
+            overOsc.connect(overFilter);
+            overFilter.connect(overGain);
+            overGain.connect(doorBus);
+            overOsc.onended = () => safeDisconnectAll([overOsc, overFilter, overGain]);
+            overOsc.start(it);
+            overOsc.stop(it + r.impactOverDur + 0.02);
+            nodes.push(overOsc, overFilter, overGain);
+
+            // --- Layer 4A：ゴムパッキン圧着の重い打撃ノイズ ---
+            const thudSrc = ctx.createBufferSource();
+            thudSrc.buffer = this._noiseBuffer;
+            const thudFilter = ctx.createBiquadFilter();
+            thudFilter.type = 'bandpass';
+            thudFilter.frequency.setValueAtTime(r.thudStartHz, it);
+            thudFilter.frequency.exponentialRampToValueAtTime(r.thudEndHz, it + r.thudDur);
+            thudFilter.Q.value = r.thudQ;
+
+            const thudGain = ctx.createGain();
+            thudGain.gain.setValueAtTime(safeExpVal(r.thudGain), it);
+            thudGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, it + r.thudDur);
+
+            thudSrc.connect(thudFilter);
+            thudFilter.connect(thudGain);
+            thudGain.connect(doorBus);
+            thudSrc.onended = () => safeDisconnectAll([thudSrc, thudFilter, thudGain]);
+            thudSrc.start(it);
+            thudSrc.stop(it + r.thudDur + 0.02);
+            nodes.push(thudSrc, thudFilter, thudGain);
+
+            // --- Layer 4B：密閉エレベーター鉄箱の暗い胴鳴り共鳴 ---
+            const boxSrc = ctx.createBufferSource();
+            boxSrc.buffer = this._noiseBuffer;
+            const boxFilter = ctx.createBiquadFilter();
+            boxFilter.type = 'bandpass';
+            boxFilter.frequency.setValueAtTime(r.boxResHz, it);
+            boxFilter.Q.value = r.boxResQ;
+
+            const boxGain = ctx.createGain();
+            boxGain.gain.setValueAtTime(safeExpVal(r.boxResGain), it);
+            boxGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, it + r.boxResDur);
+
+            boxSrc.connect(boxFilter);
+            boxFilter.connect(boxGain);
+            boxGain.connect(doorBus);
+            boxSrc.onended = () => safeDisconnectAll([boxSrc, boxFilter, boxGain]);
+            boxSrc.start(it);
+            boxSrc.stop(it + r.boxResDur + 0.02);
+            nodes.push(boxSrc, boxFilter, boxGain);
+
+            // --- Layer 5：+48ms 後に上部電磁ロック金具が落ちる低い「…ガタン」（SF高音なし） ---
+            const lt = it + r.latchOffsetSec;
+
+            const latchNoiseSrc = ctx.createBufferSource();
+            latchNoiseSrc.buffer = this._noiseBuffer;
+            const latchNoiseFilter = ctx.createBiquadFilter();
+            latchNoiseFilter.type = 'bandpass';
+            latchNoiseFilter.frequency.setValueAtTime(r.latchNoiseStartHz, lt);
+            latchNoiseFilter.frequency.exponentialRampToValueAtTime(r.latchNoiseEndHz, lt + r.latchNoiseDur);
+            latchNoiseFilter.Q.value = r.latchNoiseQ;
+
+            const latchNoiseGain = ctx.createGain();
+            latchNoiseGain.gain.setValueAtTime(safeExpVal(r.latchNoiseGain), lt);
+            latchNoiseGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, lt + r.latchNoiseDur);
+
+            latchNoiseSrc.connect(latchNoiseFilter);
+            latchNoiseFilter.connect(latchNoiseGain);
+            latchNoiseGain.connect(doorBus);
+            latchNoiseSrc.onended = () => safeDisconnectAll([latchNoiseSrc, latchNoiseFilter, latchNoiseGain]);
+            latchNoiseSrc.start(lt);
+            latchNoiseSrc.stop(lt + r.latchNoiseDur + 0.015);
+            nodes.push(latchNoiseSrc, latchNoiseFilter, latchNoiseGain);
+
+            const latchBodyOsc = ctx.createOscillator();
+            const latchBodyGain = ctx.createGain();
+            latchBodyOsc.type = 'triangle';
+            latchBodyOsc.frequency.setValueAtTime(r.latchBodyStartHz, lt);
+            latchBodyOsc.frequency.exponentialRampToValueAtTime(r.latchBodyEndHz, lt + r.latchBodyDur);
+
+            latchBodyGain.gain.setValueAtTime(safeExpVal(r.latchBodyGain), lt);
+            latchBodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, lt + r.latchBodyDur);
+
+            latchBodyOsc.connect(latchBodyGain);
+            latchBodyGain.connect(doorBus);
+            latchBodyOsc.onended = () => safeDisconnectAll([latchBodyOsc, latchBodyGain]);
+            latchBodyOsc.start(lt);
+            latchBodyOsc.stop(lt + r.latchBodyDur + 0.015);
+            nodes.push(latchBodyOsc, latchBodyGain);
+        } catch (_) {
+            this._stopActiveDoorSlide(true);
+        }
     }
 
     /**
@@ -1995,6 +2361,10 @@ class ElevatorAudioEngine {
     playJumpscare(delaySec = 0, style = JUMPSCARE_STYLE.BITE) {
         const ctx = this._getPlayableAudio();
         if (!ctx || !this._sfxBus || !this._noiseBuffer) return;
+
+        // CLOSING 中に化け物が侵入した場合、予約済みの閉鎖衝撃音を即時遮断
+        this._stopActiveDoorSlide(true);
+
         const r = SOUND_RECIPES.jumpscare;
         const t0 = ctx.currentTime + Math.max(0, delaySec);
         this._triggerDucking(t0, r.dur);

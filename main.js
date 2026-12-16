@@ -1,8 +1,10 @@
 /**
  * main.js
- * @version v13.0 (Mimic Reveal Timing & Tension Rebalance - Phase 4)
+ * @version v14.0 (Realistic Elevator Door Audio - Phase 4)
  * @changes
- *   - [v13.0] キャッシュバスター統一バージョン APP_VER を '13' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v14.0] キャッシュバスター統一バージョン APP_VER を '14' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v13.0] (Mimic Reveal Timing & Tension Rebalance - Phase 4)
+ *            - キャッシュバスター統一バージョン APP_VER を '13' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v12.0] (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 6)
  *            - キャッシュバスター統一バージョン APP_VER を '12' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v11.0] (Plan B: Dynamic Randomization & Visual Polish - Phase 5)
@@ -43,7 +45,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '13';
+export const APP_VER = '14';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';

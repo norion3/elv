@@ -1,9 +1,12 @@
 /**
  * simulation.js
- * @version v13.0 (Mimic Reveal Timing & Tension Rebalance - Phase 3)
+ * @version v14.0 (Realistic Elevator Door Audio - Phase 3)
  * @changes
- *   - [v13.0] 擬態4種(mimic / spiralMimic / realMimic / realWomanMimic)の至近距離変貌に合わせて、変貌タメ revealTimer を 0.24s(POST_CLOSE中は0s・さらにCLOSING→POST_CLOSE遷移時の残留revealTimerも即0クリアするガードを追加)、変貌後速度 ent.speed を 0.25 → 0.27、変貌時シェイク shakeMagnitude を 5 → 6.5 へ最適化
- *   - [v13.0] 至近距離変貌時の 0ms 音響衝突を防止するため、isBreathCloseKind() から擬態4種を除外し、変貌直後に worldState.heartbeatTimer = Math.max(worldState.heartbeatTimer, 0.24) で心拍音を遅延分離（その他の進行・判定・音響ロジックは完全無変更）
+ *   - [v14.0] requestCloseDoor() にて clamp(worldState.doorOpen, 0.18, 1.0) を audioEngine.playDoorSlide() の第3引数へ渡し、OPENING 途中キャンセル閉鎖時の映像と「ドスン…ガタン」閉鎖音の完全物理同期を実装
+ *   - [v14.0] arriveAtFloor() の1階クリア開放時のみ audioEngine.playDoorSlide(true, 0.08, 1.65) を渡して 0.85s のゆっくり開放へ同期（通常停車階およびその他全ロジックは完全無変更）
+ *   - [v13.0] (Mimic Reveal Timing & Tension Rebalance - Phase 3)
+ *            - 擬態4種(mimic / spiralMimic / realMimic / realWomanMimic)の至近距離変貌に合わせて、変貌タメ revealTimer を 0.24s(POST_CLOSE中は0s・さらにCLOSING→POST_CLOSE遷移時の残留revealTimerも即0クリアするガードを追加)、変貌後速度 ent.speed を 0.25 → 0.27、変貌時シェイク shakeMagnitude を 5 → 6.5 へ最適化
+ *            - 至近距離変貌時の 0ms 音響衝突を防止するため、isBreathCloseKind() から擬態4種を除外し、変貌直後に worldState.heartbeatTimer = Math.max(worldState.heartbeatTimer, 0.24) で心拍音を遅延分離（その他の進行・判定・音響ロジックは完全無変更）
  *   - [v10.0] (Real Woman & Real Woman Mimic Pair - Phase 6)
  *            - isMimicKind() へ ENTITY_KIND.REAL_WOMAN_MIMIC を追加（shouldPlayArrivalChill() の擬態系除外および変貌後 isBreathCloseKind() へ自動連動）し、変貌時は playTransformHorror を鳴らさず audioExtra.playRealWomanMorph(0, pan) を単独再生(0ms重複衝突防止)かつ revealTimer: 0.30s で制御するよう分岐
  *            - updateEntities() の足音マップへ ENTITY_KIND.REAL_WOMAN → ENTITY_KIND.HUMAN を追加(変貌前 REAL_WOMAN_MIMIC と完全同一の靴音へ統一)し、変貌後 ENTITY_KIND.REAL_WOMAN_MIMIC を無音接近(足音除外)へ追加
@@ -280,8 +283,8 @@ export function requestCloseDoor() {
     }
 
     audioEngine.playButtonClick(0);
-    // クリック音とスライド音の0ms衝突を避けるため40msクロック遅延分離
-    audioEngine.playDoorSlide(false, 0.04);
+    // クリック音とスライド音の0ms衝突を避けるため40msクロック遅延分離（現在の扉開度へ物理同期）
+    audioEngine.playDoorSlide(false, 0.04, clamp(worldState.doorOpen, 0.18, 1.0));
 
     worldState.state = GAME_STATE.CLOSING;
     worldState.stateTimer = 0;
@@ -358,8 +361,8 @@ function arriveAtFloor() {
         worldState.modalShown = false;
         worldState.isStaticRest = false;
 
-        // 到着ベル→扉スライド→安堵コードをWeb Audioクロックで分離再生
-        audioEngine.playDoorSlide(true, 0.08);
+        // 到着ベル→扉スライド(0.85s ゆっくり開放同期)→安堵コードをWeb Audioクロックで分離再生
+        audioEngine.playDoorSlide(true, 0.08, 1.65);
         audioEngine.playClearChord(0.18);
 
         worldState.hud.closeBtnEnabled = false;
