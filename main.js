@@ -1,9 +1,11 @@
 /**
  * main.js
- * @version v10.0 (Real Woman & Real Woman Mimic Pair - Phase 7)
+ * @version v11.0 (Plan B: Dynamic Randomization & Visual Polish - Phase 5)
  * @changes
- *   - [v10.0] キャッシュバスター統一バージョン APP_VER を '10' へ更新し、全モジュールへ自動伝播
- *   - [v10.0] Promise.all 並列ロードへ4体目のリアル女性擬態＆本物のリアル女性モジュール(./monster_real4.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v11.0] キャッシュバスター統一バージョン APP_VER を '11' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v10.0] (Real Woman & Real Woman Mimic Pair - Phase 7)
+ *            - キャッシュバスター統一バージョン APP_VER を '10' へ更新し、全モジュールへ自動伝播
+ *            - Promise.all 並列ロードへ4体目のリアル女性擬態＆本物のリアル女性モジュール(./monster_real4.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
  *   - [v9.0] (Plan 1: Horror Audio & Balance Polish - Phase 6)
  *            - キャッシュバスター統一バージョン APP_VER を '9' へ更新し、全モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v8.0] (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 5)
@@ -37,7 +39,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '10';
+export const APP_VER = '11';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';

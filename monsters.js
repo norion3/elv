@@ -1,9 +1,11 @@
 /**
  * monsters.js
- * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 4)
+ * @version v11.0 (Plan B: Dynamic Randomization & Visual Polish - Phase 2)
  * @changes
- *   - [v4.0] 拡張描画モジュール(monsters_extra.js)の新化け物描画および新2系統ジャンプスケア演出を循環参照ゼロで外部登録・ディスパッチできる registerExtraMonsterRenderer() / registerExtraJumpscareRenderer() フックを追加
- *   - [v4.0] drawEntity() および drawJumpscare() に外部登録レジストリ優先参照・委譲ルートを追加（既存の全エンティティ描画・6系統ジャンプスケア描画は無変更）
+ *   - [v11.0] 好評な透け感(globalAlpha)は一切変更せず、2D mimic(innerSign * 0.42 rad)および spiralMimic(innerSign * 0.36 rad)の hitGlass === true 時のみ左右窓(glassSide)に応じた内側首傾き補正を追加し、顔・渦とクモの巣ヒビ中心の位置ズレを解消（通常接近時および他の全描画は無変更）
+ *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 4)
+ *            - 拡張描画モジュール(monsters_extra.js)の新化け物描画および新2系統ジャンプスケア演出を循環参照ゼロで外部登録・ディスパッチできる registerExtraMonsterRenderer() / registerExtraJumpscareRenderer() フックを追加
+ *            - drawEntity() および drawJumpscare() に外部登録レジストリ優先参照・委譲ルートを追加（既存の全エンティティ描画・6系統ジャンプスケア描画は無変更）
  *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 5)
  *            - constants.js の参照を import.meta.url クエリ自動伝播(_Q + Top-Level await import)へ移行し、今後の手動 ?v= 更新を永久に不要化
  *            - drawTallMonster のガラス前ポーズで首を窓の中央方向へ傾ける(左窓:+0.55rad / 右窓:-0.55rad)よう補正し、顔が金属枠裏へ隠れる幾何バグを解消
@@ -261,7 +263,7 @@ export function drawHuman(ctx, p, ent, vis, viewHeight, isRevealedMimic) {
         ctx.stroke();
     }
 
-    // 頭部（擬態変貌時は首が45度不気味に折れ曲がる）
+    // 頭部（擬態変貌時は首が折れ曲がる／ガラス前では左右窓の内側方向へ傾けてヒビ中心と一致させる）
     const headR = unit * 0.105;
     let headX = x;
     let headY = shoulderY - headR * 1.05;
@@ -270,7 +272,13 @@ export function drawHuman(ctx, p, ent, vis, viewHeight, isRevealedMimic) {
     try {
         if (isRevealedMimic) {
             ctx.translate(x, shoulderY);
-            ctx.rotate(0.55);
+            if (ent.hitGlass) {
+                const isRightGlass = ent.glassSide ? (ent.glassSide === 'right') : (ent.lane >= 0);
+                const innerSign = isRightGlass ? -1 : 1;
+                ctx.rotate(innerSign * 0.42);
+            } else {
+                ctx.rotate(0.55);
+            }
             headX = 0;
             headY = -headR * 1.35;
         }
@@ -921,12 +929,18 @@ export function drawSpiralMimic(ctx, p, ent, vis, viewHeight) {
     ctx.lineTo(x + unit * 0.29, armY - armTwist);
     ctx.stroke();
 
-    // 首が傾き、顔の中央に真っ黒な回転する渦が大きく開く
+    // 首が傾き、顔の中央に真っ黒な回転する渦が大きく開く（ガラス前では左右窓の内側方向へ傾けてヒビ中心と一致させる）
     const headR = unit * 0.125;
     ctx.save();
     try {
         ctx.translate(x, shoulderY);
-        ctx.rotate(-0.42);
+        if (ent.hitGlass) {
+            const isRightGlass = ent.glassSide ? (ent.glassSide === 'right') : (ent.lane >= 0);
+            const innerSign = isRightGlass ? -1 : 1;
+            ctx.rotate(innerSign * 0.36);
+        } else {
+            ctx.rotate(-0.42);
+        }
         const hy = -headR * 1.15;
 
         // 髪

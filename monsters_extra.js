@@ -1,11 +1,13 @@
 /**
  * monsters_extra.js
- * @version v4.0 (New Monsters: Drop Lurker & Sprinter - Phase 5)
+ * @version v11.0 (Plan B: Dynamic Randomization & Visual Polish - Phase 3)
  * @changes
- *   - [v4.0] 新化け物2種(dropLurker: 天井から落ちる化け物 / sprinter: 疾走する化け物)専用の拡張Canvas 2D描画モジュールを新規作成
- *   - [v4.0] import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v4.0] drawDropLurker(天井潜伏→重力落下→床這い突進→ガラス張り付き)および drawSprinter(極端前傾全力疾走＋2重残像＋ガラス激突)を実装（ctx.shadowBlur完全不使用・try-finally保護・NaN防護・GCゼロ）
- *   - [v4.0] 新2系統ジャンプスケア描画(CEILING_DROP / SPEED_BLUR)を実装し、monsters.js の外部登録フックへ自己登録
+ *   - [v11.0] 好評な透け感(globalAlpha)は一切変更せず、drawSprinterPose() の顔造形のみを「面長輪郭・落ち窪んだ黒眼窩・鋭い白目＆極小ズレ瞳・縦裂け口(不揃いな歯の点付き)」へホラー強化(ctx.shadowBlur完全不使用・GCゼロ／drawDropLurker・2重残像・ジャンプスケア描画は無変更)
+ *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 5)
+ *            - 新化け物2種(dropLurker: 天井から落ちる化け物 / sprinter: 疾走する化け物)専用の拡張Canvas 2D描画モジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - drawDropLurker(天井潜伏→重力落下→床這い突進→ガラス張り付き)および drawSprinter(極端前傾全力疾走＋2重残像＋ガラス激突)を実装（ctx.shadowBlur完全不使用・try-finally保護・NaN防護・GCゼロ）
+ *            - 新2系統ジャンプスケア描画(CEILING_DROP / SPEED_BLUR)を実装し、monsters.js の外部登録フックへ自己登録
  *
  * 責務：新化け物2種のエンティティ描画および新2系統ジャンプスケア演出の提供
  *       ※monsters.js からのヘルパー参照＋自己登録により循環参照ゼロを維持
@@ -298,7 +300,7 @@ export function drawDropLurker(ctx, p, ent, vis, viewHeight) {
 /**
  * ============================================================================
  * 新化け物2：疾走する化け物（sprinter）
- * - 極端に前傾した細身の黒い人影＋青白い無表情の顔＋見開いた白い目
+ * - 極端に前傾した細身の黒い人影＋面長の青白い顔＋落ち窪んだ黒眼窩＋鋭い白目と縦裂け口
  * - 移動中は背後に2重の残像シルエット(モーションブラー)を描画して異常な速度を明示
  * - ガラス衝突時は前のめりに両手を窓へ叩きつけて張り付く
  * ============================================================================
@@ -377,36 +379,63 @@ function drawSprinterPose(ctx, cx, footY, unit, phase, vis, hitGlass, isGhostTra
     }
     ctx.stroke();
 
-    // 前に突き出した青白い無表情の頭部
+    // 前に突き出した面長の青白い頭部（ホラー強化造形）
     const headR = unit * 0.112;
     const headX = cx + leanX;
     const headY = shoulderY - headR * (hitGlass ? 0.92 : 0.72);
 
     ctx.fillStyle = isGhostTrail
         ? shadeHexColor('#7c8798', vis)
-        : shadeHexColor('#cfd6e2', Math.min(1, vis + 0.16));
+        : shadeHexColor('#c8d0dc', Math.min(1, vis + 0.16));
     ctx.beginPath();
-    ctx.ellipse(headX, headY, headR * 0.88, headR * 1.12, 0, 0, Math.PI * 2);
+    ctx.ellipse(headX, headY, headR * 0.76, headR * 1.20, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (isGhostTrail) return;
 
-    // 異様に見開いた白い目（軽量グロー）と小さく固まった黒目
-    const glowPad = Math.max(2, headR * 0.28);
-    drawGlowEllipse(ctx, headX - headR * 0.34, headY - headR * 0.10, headR * 0.22, headR * 0.25, glowPad, '#ffffff', '255,255,255', 1);
-    drawGlowEllipse(ctx, headX + headR * 0.34, headY - headR * 0.10, headR * 0.22, headR * 0.25, glowPad, '#ffffff', '255,255,255', 1);
-
-    ctx.fillStyle = '#040507';
+    // 深く落ち窪んだ黒い眼窩
+    ctx.fillStyle = '#07080c';
     ctx.beginPath();
-    ctx.arc(headX - headR * 0.34, headY - headR * 0.10, Math.max(1.1, headR * 0.068), 0, Math.PI * 2);
-    ctx.arc(headX + headR * 0.34, headY - headR * 0.10, Math.max(1.1, headR * 0.068), 0, Math.PI * 2);
+    ctx.ellipse(headX - headR * 0.30, headY - headR * 0.16, headR * 0.23, headR * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(headX + headR * 0.30, headY - headR * 0.16, headR * 0.23, headR * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 息を切らすように縦長に開いた暗い口
-    ctx.fillStyle = '#1b0408';
+    // 落ち窪んだ眼窩の奥で鋭く光る細い白目（軽量グロー）
+    const glowPad = Math.max(1.5, headR * 0.20);
+    drawGlowEllipse(ctx, headX - headR * 0.30, headY - headR * 0.16, headR * 0.16, headR * 0.13, glowPad, '#f4f8ff', '240,248,255', 1);
+    drawGlowEllipse(ctx, headX + headR * 0.30, headY - headR * 0.16, headR * 0.16, headR * 0.13, glowPad, '#f4f8ff', '240,248,255', 1);
+
+    // 焦点の合わない極小のズレた黒瞳
+    const pupilR = Math.max(1.0, headR * 0.055);
+    ctx.fillStyle = '#020305';
     ctx.beginPath();
-    ctx.ellipse(headX, headY + headR * 0.44, headR * 0.34, headR * 0.42, 0, 0, Math.PI * 2);
+    ctx.arc(headX - headR * 0.31, headY - headR * 0.18, pupilR, 0, Math.PI * 2);
+    ctx.arc(headX + headR * 0.29, headY - headR * 0.14, pupilR, 0, Math.PI * 2);
     ctx.fill();
+
+    // 顎まで縦に細長く裂けた真っ暗な口
+    const mouthY = headY + headR * 0.48;
+    const mouthRx = headR * 0.26;
+    const mouthRy = headR * 0.50;
+    ctx.fillStyle = '#140206';
+    ctx.beginPath();
+    ctx.ellipse(headX, mouthY, mouthRx, mouthRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 縦裂け口の上下に覗く不揃いな歯の点（近接〜ガラス張り付き時）
+    if (headR > 5) {
+        const toothR = Math.max(0.9, headR * 0.048);
+        ctx.fillStyle = '#d4d8dc';
+        ctx.beginPath();
+        // 上歯の点（3点・不揃い）
+        ctx.arc(headX - mouthRx * 0.46, mouthY - mouthRy * 0.66, toothR, 0, Math.PI * 2);
+        ctx.arc(headX + mouthRx * 0.04, mouthY - mouthRy * 0.74, toothR * 1.15, 0, Math.PI * 2);
+        ctx.arc(headX + mouthRx * 0.48, mouthY - mouthRy * 0.62, toothR * 0.9, 0, Math.PI * 2);
+        // 下歯の点（2点・不揃い）
+        ctx.arc(headX - mouthRx * 0.28, mouthY + mouthRy * 0.68, toothR * 0.95, 0, Math.PI * 2);
+        ctx.arc(headX + mouthRx * 0.30, mouthY + mouthRy * 0.64, toothR * 1.05, 0, Math.PI * 2);
+        ctx.fill();
+    }
 }
 
 /**
