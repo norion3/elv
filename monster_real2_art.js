@@ -1,11 +1,14 @@
 /**
  * monster_real2_art.js
- * @version v6.0 (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 4)
+ * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 3)
  * @changes
- *   - [v6.0] 2体目のリアル怪物(realHood: 布を被った化け物)用の高精細オフスクリーン焼き込みアートモジュールを新規作成
- *   - [v6.0] import.meta.url クエリ自動伝播(_Q + Top-Level await import)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v6.0] 起動初回のみ 384x576px のオフスクリーンCanvasへ2ポーズ(approach: ボロ布外套で静かに迫る接近ポーズ / glass: 肩ごと窓枠へもたれ首をぐったり傾げて覗き込む専用ポーズ)を高精細焼き込みキャッシュ（合計VRAM 約1.76MB・描画時GCゼロ）
- *   - [v6.0] 古びた灰褐色のボロ布フード＆多層ドレープ・ほつれた裾・フードの濃い影の奥に浮かぶ青白い顔・落ち窪んだ黒眼窩＆虚ろな瞳・生気のない半開きの唇・湿った細い黒髪・冷たい蛍光灯リムライト・布の織り目＆ピクセル単位の監視カメラ風フィルムグレインを実装（ctx.shadowBlur完全不使用・try-finally保護）
+ *   - [v7.0] v6.0 実機動画修正①として、realHood 接近ポーズ(approach)の外套シルエットを筒状から裾へ自然に広がる A ラインへ改善し、縦ドレープ・ショール重なり・冷たい蛍光灯リムライトを新輪郭へ同期
+ *   - [v7.0] 接近ポーズ(approach)の左右へ垂れ下がるボロ袖の段差シルエットおよび袖口奥の暗い腕の陰影を追加し、ボロ布を羽織った不気味な人影の立体感を強化（glassポーズ・顔描画・グレイン・アンカーは無変更）
+ *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 4)
+ *            - 2体目のリアル怪物(realHood: 布を被った化け物)用の高精細オフスクリーン焼き込みアートモジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Top-Level await import)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - 起動初回のみ 384x576px のオフスクリーンCanvasへ2ポーズ(approach: ボロ布外套で静かに迫る接近ポーズ / glass: 肩ごと窓枠へもたれ首をぐったり傾げて覗き込む専用ポーズ)を高精細焼き込みキャッシュ（合計VRAM 約1.76MB・描画時GCゼロ）
+ *            - 古びた灰褐色のボロ布フード＆多層ドレープ・ほつれた裾・フードの濃い影の奥に浮かぶ青白い顔・落ち窪んだ黒眼窩＆虚ろな瞳・生気のない半開きの唇・湿った細い黒髪・冷たい蛍光灯リムライト・布の織り目＆ピクセル単位の監視カメラ風フィルムグレインを実装（ctx.shadowBlur完全不使用・try-finally保護）
  *
  * 責務：2体目のリアル怪物(realHood)のデフォルト高精細テクスチャ（接近ポーズ／ガラス前覗き込みポーズ）の1回限り生成・キャッシュ提供
  */
@@ -72,7 +75,7 @@ function drawUnderShadowFeet(ctx, cx) {
 }
 
 /**
- * 古びた灰褐色ボロ布の外套・垂れ布・ほつれた裾（多層立体ドレープ）を描画する
+ * 古びた灰褐色ボロ布の外套・垂れ袖・腕の陰影・ほつれた裾（多層立体ドレープ）を描画する
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} cx
  * @param {boolean} isGlassPose
@@ -80,7 +83,9 @@ function drawUnderShadowFeet(ctx, cx) {
 function drawRaggedCloak(ctx, cx, isGlassPose) {
     ctx.save();
     try {
-        // 1. 外套ベースシルエット（glassポーズは右肩が窓枠側へもたれてせり出す不均衡な重心）
+        // 1. 外套ベースシルエット
+        //    - glassポーズ   ：右肩が窓枠側へもたれてせり出す不均衡な重心
+        //    - approachポーズ：肩から裾へ自然に広がるAラインシルエット（筒状を解消）
         ctx.beginPath();
         if (isGlassPose) {
             ctx.moveTo(cx - 32, 188);
@@ -98,24 +103,24 @@ function drawRaggedCloak(ctx, cx, isGlassPose) {
             ctx.bezierCurveTo(cx + 98, 194, cx + 74, 174, cx + 38, 172);
             ctx.closePath();
         } else {
-            ctx.moveTo(cx - 30, 176);
-            ctx.bezierCurveTo(cx - 68, 192, cx - 82, 240, cx - 80, 324);
-            ctx.bezierCurveTo(cx - 78, 412, cx - 84, 488, cx - 86, 546);
-            // ほつれて不揃いな裾
-            ctx.lineTo(cx - 60, 535);
-            ctx.lineTo(cx - 36, 552);
-            ctx.lineTo(cx - 8, 538);
-            ctx.lineTo(cx + 18, 553);
-            ctx.lineTo(cx + 46, 537);
-            ctx.lineTo(cx + 70, 550);
-            ctx.lineTo(cx + 88, 540);
-            ctx.bezierCurveTo(cx + 84, 466, cx + 78, 390, cx + 80, 318);
-            ctx.bezierCurveTo(cx + 82, 238, cx + 68, 192, cx + 30, 176);
+            ctx.moveTo(cx - 26, 176);
+            ctx.bezierCurveTo(cx - 56, 188, cx - 72, 224, cx - 74, 296);
+            ctx.bezierCurveTo(cx - 78, 384, cx - 94, 468, cx - 106, 544);
+            // ほつれて不揃いなAラインの裾
+            ctx.lineTo(cx - 76, 533);
+            ctx.lineTo(cx - 50, 552);
+            ctx.lineTo(cx - 18, 537);
+            ctx.lineTo(cx + 12, 554);
+            ctx.lineTo(cx + 44, 536);
+            ctx.lineTo(cx + 74, 551);
+            ctx.lineTo(cx + 104, 539);
+            ctx.bezierCurveTo(cx + 92, 464, cx + 78, 382, cx + 74, 296);
+            ctx.bezierCurveTo(cx + 72, 224, cx + 56, 188, cx + 26, 176);
             ctx.closePath();
         }
 
         // 古びた灰褐色〜暗泥色の基本グラデーション（左上からの冷たい蛍光灯＋右側の深い影）
-        const cloakGrad = ctx.createLinearGradient(cx - 92, 180, cx + 96, 480);
+        const cloakGrad = ctx.createLinearGradient(cx - 102, 180, cx + 104, 480);
         cloakGrad.addColorStop(0, '#504e49');
         cloakGrad.addColorStop(0.26, '#393834');
         cloakGrad.addColorStop(0.58, '#232321');
@@ -129,7 +134,7 @@ function drawRaggedCloak(ctx, cx, isGlassPose) {
         try {
             ctx.clip();
 
-            // 垂れ下がる縦ドレープの深い陰影帯（暗部と山側のハイライトを交互配置）
+            // 垂れ下がる縦ドレープの深い陰影帯（approachはAラインに沿って裾方向へ広がる）
             const folds = isGlassPose
                 ? [
                     { x0: cx - 54, x1: cx - 64, w: 28, dark: 0.62, light: 0.20 },
@@ -138,10 +143,10 @@ function drawRaggedCloak(ctx, cx, isGlassPose) {
                     { x0: cx + 68, x1: cx + 74, w: 28, dark: 0.56, light: 0.18 }
                 ]
                 : [
-                    { x0: cx - 48, x1: cx - 56, w: 26, dark: 0.58, light: 0.20 },
-                    { x0: cx - 12, x1: cx - 14, w: 28, dark: 0.70, light: 0.16 },
-                    { x0: cx + 22, x1: cx + 28, w: 26, dark: 0.66, light: 0.14 },
-                    { x0: cx + 52, x1: cx + 60, w: 24, dark: 0.72, light: 0.10 }
+                    { x0: cx - 44, x1: cx - 74, w: 28, dark: 0.62, light: 0.22 },
+                    { x0: cx - 14, x1: cx - 24, w: 30, dark: 0.72, light: 0.17 },
+                    { x0: cx + 18, x1: cx + 32, w: 28, dark: 0.68, light: 0.14 },
+                    { x0: cx + 46, x1: cx + 74, w: 26, dark: 0.74, light: 0.10 }
                 ];
 
             for (let i = 0; i < folds.length; i++) {
@@ -170,10 +175,10 @@ function drawRaggedCloak(ctx, cx, isGlassPose) {
                 ctx.quadraticCurveTo(cx + 12, 392, cx - 96, 344);
                 ctx.closePath();
             } else {
-                ctx.moveTo(cx - 80, 238);
-                ctx.quadraticCurveTo(cx, 294, cx + 80, 236);
-                ctx.lineTo(cx + 82, 326);
-                ctx.quadraticCurveTo(cx, 356, cx - 82, 322);
+                ctx.moveTo(cx - 76, 232);
+                ctx.quadraticCurveTo(cx - 4, 290, cx + 76, 234);
+                ctx.lineTo(cx + 84, 326);
+                ctx.quadraticCurveTo(cx + 2, 358, cx - 84, 320);
                 ctx.closePath();
             }
             const shawlGrad = ctx.createLinearGradient(cx - 84, 232, cx + 84, 348);
@@ -191,8 +196,8 @@ function drawRaggedCloak(ctx, cx, isGlassPose) {
                 ctx.moveTo(cx - 94, 346);
                 ctx.quadraticCurveTo(cx + 12, 394, cx + 106, 358);
             } else {
-                ctx.moveTo(cx - 82, 324);
-                ctx.quadraticCurveTo(cx, 358, cx + 82, 328);
+                ctx.moveTo(cx - 84, 322);
+                ctx.quadraticCurveTo(cx + 2, 360, cx + 84, 328);
             }
             ctx.stroke();
 
@@ -202,7 +207,7 @@ function drawRaggedCloak(ctx, cx, isGlassPose) {
             hemDirt.addColorStop(0.65, 'rgba(8, 9, 10, 0.48)');
             hemDirt.addColorStop(1, 'rgba(4, 5, 6, 0.88)');
             ctx.fillStyle = hemDirt;
-            ctx.fillRect(cx - 115, 410, 230, 150);
+            ctx.fillRect(cx - 122, 410, 244, 150);
 
             // 左肩〜左縁の冷たい蛍光灯リムライト
             ctx.strokeStyle = 'rgba(182, 194, 194, 0.36)';
@@ -213,13 +218,122 @@ function drawRaggedCloak(ctx, cx, isGlassPose) {
                 ctx.bezierCurveTo(cx - 72, 199, cx - 95, 238, cx - 93, 314);
                 ctx.bezierCurveTo(cx - 91, 392, cx - 86, 456, cx - 82, 512);
             } else {
-                ctx.moveTo(cx - 30, 177);
-                ctx.bezierCurveTo(cx - 67, 193, cx - 81, 240, cx - 79, 324);
-                ctx.bezierCurveTo(cx - 78, 396, cx - 82, 462, cx - 84, 518);
+                ctx.moveTo(cx - 26, 177);
+                ctx.bezierCurveTo(cx - 56, 189, cx - 71, 224, cx - 73, 296);
+                ctx.bezierCurveTo(cx - 77, 382, cx - 92, 460, cx - 103, 524);
             }
             ctx.stroke();
         } finally {
             ctx.restore();
+        }
+
+        // approachポーズ専用：左右に垂れ下がるボロ袖の段差シルエット＆袖口奥の暗い腕の陰影
+        if (!isGlassPose) {
+            // --- 左垂れ袖（肩から外へ張り出して斜めに落ちるボロ布袖） ---
+            // 1. 袖口の下からわずかに覗く暗い前腕・指先の影
+            ctx.fillStyle = '#090a0c';
+            ctx.beginPath();
+            ctx.moveTo(cx - 86, 370);
+            ctx.quadraticCurveTo(cx - 92, 404, cx - 88, 430);
+            ctx.quadraticCurveTo(cx - 78, 434, cx - 74, 416);
+            ctx.lineTo(cx - 70, 374);
+            ctx.closePath();
+            ctx.fill();
+
+            // 2. 外套本体との境界に落ちる袖の濃いキャストシャドウ
+            ctx.strokeStyle = 'rgba(4, 5, 6, 0.84)';
+            ctx.lineWidth = 7.0;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(cx - 62, 236);
+            ctx.quadraticCurveTo(cx - 66, 312, cx - 72, 392);
+            ctx.stroke();
+
+            // 3. 左垂れ袖のボロ布本体
+            ctx.beginPath();
+            ctx.moveTo(cx - 46, 190);
+            ctx.bezierCurveTo(cx - 84, 206, cx - 106, 260, cx - 110, 344);
+            ctx.lineTo(cx - 104, 394);
+            ctx.lineTo(cx - 90, 380);
+            ctx.lineTo(cx - 76, 398);
+            ctx.bezierCurveTo(cx - 68, 346, cx - 64, 286, cx - 60, 234);
+            ctx.closePath();
+
+            const leftSleeveGrad = ctx.createLinearGradient(cx - 112, 196, cx - 60, 372);
+            leftSleeveGrad.addColorStop(0, '#5a5852');
+            leftSleeveGrad.addColorStop(0.38, '#3c3b37');
+            leftSleeveGrad.addColorStop(0.76, '#1f201e');
+            leftSleeveGrad.addColorStop(1, '#0d0e10');
+            ctx.fillStyle = leftSleeveGrad;
+            ctx.fill();
+
+            // 左袖の縦シワ陰影と左外縁の冷たいリムライト
+            ctx.strokeStyle = 'rgba(6, 7, 8, 0.72)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(cx - 82, 238);
+            ctx.quadraticCurveTo(cx - 92, 304, cx - 90, 376);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(190, 202, 200, 0.42)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(cx - 48, 192);
+            ctx.bezierCurveTo(cx - 84, 208, cx - 104, 260, cx - 108, 342);
+            ctx.lineTo(cx - 103, 388);
+            ctx.stroke();
+
+            // --- 右垂れ袖（影側・やや長めに垂れて重く落ちるボロ布袖） ---
+            // 1. 袖口の下からわずかに覗く暗い前腕・指先の影
+            ctx.fillStyle = '#07080a';
+            ctx.beginPath();
+            ctx.moveTo(cx + 88, 378);
+            ctx.quadraticCurveTo(cx + 94, 412, cx + 88, 438);
+            ctx.quadraticCurveTo(cx + 78, 440, cx + 74, 420);
+            ctx.lineTo(cx + 70, 380);
+            ctx.closePath();
+            ctx.fill();
+
+            // 2. 外套本体との境界に落ちる袖の濃いキャストシャドウ
+            ctx.strokeStyle = 'rgba(3, 4, 5, 0.88)';
+            ctx.lineWidth = 7.0;
+            ctx.beginPath();
+            ctx.moveTo(cx + 62, 236);
+            ctx.quadraticCurveTo(cx + 68, 316, cx + 72, 402);
+            ctx.stroke();
+
+            // 3. 右垂れ袖のボロ布本体
+            ctx.beginPath();
+            ctx.moveTo(cx + 46, 190);
+            ctx.bezierCurveTo(cx + 84, 206, cx + 106, 262, cx + 112, 352);
+            ctx.lineTo(cx + 104, 404);
+            ctx.lineTo(cx + 88, 388);
+            ctx.lineTo(cx + 74, 406);
+            ctx.bezierCurveTo(cx + 68, 350, cx + 64, 288, cx + 60, 234);
+            ctx.closePath();
+
+            const rightSleeveGrad = ctx.createLinearGradient(cx + 58, 196, cx + 112, 384);
+            rightSleeveGrad.addColorStop(0, '#363532');
+            rightSleeveGrad.addColorStop(0.42, '#222220');
+            rightSleeveGrad.addColorStop(0.78, '#131415');
+            rightSleeveGrad.addColorStop(1, '#090a0b');
+            ctx.fillStyle = rightSleeveGrad;
+            ctx.fill();
+
+            // 右袖の縦シワ陰影と控えめな逆光リム
+            ctx.strokeStyle = 'rgba(4, 5, 6, 0.78)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(cx + 82, 240);
+            ctx.quadraticCurveTo(cx + 92, 308, cx + 90, 384);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(130, 140, 142, 0.22)';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(cx + 48, 192);
+            ctx.bezierCurveTo(cx + 82, 208, cx + 104, 260, cx + 110, 344);
+            ctx.stroke();
         }
 
         // glassポーズ専用：右側にもたれかかって頬の脇までせり上がったボロ布の肩＆袖の塊（IMG_7748.png着想）

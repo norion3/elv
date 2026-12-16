@@ -1,12 +1,15 @@
 /**
  * monster_real2.js
- * @version v6.0 (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 5)
+ * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 4)
  * @changes
- *   - [v6.0] 2体目のリアル怪物(realHood: 布を被った化け物)専用のハイブリッド描画・演出モジュールを新規作成
- *   - [v6.0] import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v6.0] デフォルトで monster_real2_art.js の高精細焼き込み2ポーズ(approach / glass: 窓枠へ肩をもたれて首を傾げ覗き込むポーズ)を即時使用しつつ、GitHubルート直下に外部透過画像(asset_real_monster2.webp)が配置されていれば自動で切り替えるハイブリッド機構を実装（404・オフライン時も停止ゼロ）
- *   - [v6.0] 事前確保オフスクリーンCanvas(384x576px)での source-atop 環境光＆非常灯ティント馴染み合成（GCゼロ）、ゆっくりした歩行揺れ・微細呼吸・監視カメラ風グリッチ、左右窓に応じた首傾き＆肩もたれ方向の自動反転を実装
- *   - [v6.0] 専用ジャンプスケア演出 JUMPSCARE_STYLE.REAL_HOOD_PEEK（ボロ布フード斜め覗き込みゼロ距離ズームイン＋監視カメラ砂嵐ノイズ＋0.90s無音カット暗転呑み込み）を実装し、monsters.js へ自己登録
+ *   - [v7.0] v6.0 実機動画修正②として、drawJumpscareRealHoodPeek() の暗すぎ問題を解消（ズーム倍率を 2.05〜4.00x → 1.65〜2.80x へ適正化・顔中央へ控えめな冷白スポット光を追加・通常ビネットを緩和して 0.00s〜0.88s の間はボロ布フード奥の青白い顔と虚ろな目をくっきり視認可能化）
+ *   - [v7.0] drawJumpscareRealHoodPeek() の暗転呑み込み区間を 0.88s〜1.02s、完全暗転カット cutSec を 1.02s へ調整し、audio_extra.js(v7.0) の REAL_HOOD_PEEK(cutDur: 1.02s) と完全同期（他の描画・ハイブリッド制御ロジックは無変更）
+ *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 5)
+ *            - 2体目のリアル怪物(realHood: 布を被った化け物)専用のハイブリッド描画・演出モジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - デフォルトで monster_real2_art.js の高精細焼き込み2ポーズ(approach / glass: 窓枠へ肩をもたれて首を傾げ覗き込むポーズ)を即時使用しつつ、GitHubルート直下に外部透過画像(asset_real_monster2.webp)が配置されていれば自動で切り替えるハイブリッド機構を実装（404・オフライン時も停止ゼロ）
+ *            - 事前確保オフスクリーンCanvas(384x576px)での source-atop 環境光＆非常灯ティント馴染み合成（GCゼロ）、ゆっくりした歩行揺れ・微細呼吸・監視カメラ風グリッチ、左右窓に応じた首傾き＆肩もたれ方向の自動反転を実装
+ *            - 専用ジャンプスケア演出 JUMPSCARE_STYLE.REAL_HOOD_PEEK（ボロ布フード斜め覗き込みゼロ距離ズームイン＋監視カメラ砂嵐ノイズ＋0.90s無音カット暗転呑み込み）を実装し、monsters.js へ自己登録
  *
  * 責務：2体目のリアル怪物(realHood)のハイブリッド画像管理・環境光合成描画・専用ジャンプスケア演出の提供
  *       ※Tier 2モジュールとして Tier 1(constants / world_state)および同層下位(monsters / monster_real2_art)のみ参照（循環参照ゼロ）
@@ -374,9 +377,10 @@ export function drawRealHood(ctx, p, ent, vis, viewHeight) {
 /**
  * ============================================================================
  * 2. 専用ジャンプスケア演出：JUMPSCARE_STYLE.REAL_HOOD_PEEK
- *    - 0.00s〜0.90s：ボロ布フードと青白い顔が斜めに傾きながらゼロ距離まで一気に迫り、
- *                    監視カメラ砂嵐ノイズとフードの深い影が視界を飲み込む
- *    - 0.90s〜1.30s：audio_extra.js の無音カット(0.90s)と完全同期した漆黒暗転
+ *    - 0.00s〜0.88s：ボロ布フードと青白い顔が適正倍率(1.65〜2.80x)で斜めに迫り、
+ *                    控えめな冷白スポット光の中で虚ろな瞳がくっきり視認できる
+ *    - 0.88s〜1.02s：一気に漆黒へ呑み込まれ、audio_extra.js の無音カット(1.02s)と完全同期
+ *    - 1.02s〜1.30s：漆黒暗転
  * ============================================================================
  */
 
@@ -389,9 +393,10 @@ export function drawRealHood(ctx, p, ent, vis, viewHeight) {
  * @param {number} t 経過秒数
  */
 function drawJumpscareRealHoodPeek(ctx, w, h, ent, t) {
-    const cutSec = 0.90;
+    const cutSec = 1.02;
+    const engulfStartSec = 0.88;
 
-    // 0.90s以降：音声の無音カットと完全同期した漆黒暗転
+    // 1.02s以降：音声の無音カットと完全同期した漆黒暗転
     if (t >= cutSec) {
         ctx.fillStyle = '#020203';
         ctx.fillRect(0, 0, w, h);
@@ -399,20 +404,21 @@ function drawJumpscareRealHoodPeek(ctx, w, h, ent, t) {
     }
 
     // 退色した冷灰色の暗がり背景（一瞬だけ監視カメラの明滅フラッシュ）
-    const dimFlash = (t >= 0.05 && t <= 0.13) || (t >= 0.48 && t <= 0.53);
-    ctx.fillStyle = dimFlash ? '#141618' : '#040506';
+    const dimFlash = (t >= 0.05 && t <= 0.14) || (t >= 0.48 && t <= 0.54);
+    ctx.fillStyle = dimFlash ? '#1a1e22' : '#060709';
     ctx.fillRect(0, 0, w, h);
 
-    // ガラス覗き込みポーズの顔アップをゼロ距離まで斜めズームイン
+    // ガラス覗き込みポーズの顔アップを適正倍率(1.65〜2.80x)で斜めズームイン
     const resolved = resolveRealHoodSource({ hitGlass: true, phase: 0 });
-    const progress = clamp(t / 0.62, 0, 1);
-    const ease = 1 - Math.pow(1 - progress, 2.4);
-    const scaleMult = 2.05 + ease * 1.95;
-    const jitterX = (Math.random() - 0.5) * (6 + ease * 12);
-    const jitterY = (Math.random() - 0.5) * (5 + ease * 9);
+    const progress = clamp(t / 0.72, 0, 1);
+    const ease = 1 - Math.pow(1 - progress, 2.3);
+    const scaleMult = 1.65 + ease * 1.15;
+    const jitterX = (Math.random() - 0.5) * (5 + ease * 10);
+    const jitterY = (Math.random() - 0.5) * (4 + ease * 8);
 
     const cx = w * 0.5 + jitterX;
-    const cy = h * 0.49 + jitterY;
+    const cy = h * 0.48 + jitterY;
+    const engulf = clamp((t - engulfStartSec) / (cutSec - engulfStartSec), 0, 1);
 
     if (resolved.src && resolved.sw > 0 && resolved.sh > 0) {
         const aspect = resolved.sw / resolved.sh;
@@ -426,7 +432,7 @@ function drawJumpscareRealHoodPeek(ctx, w, h, ent, t) {
         try {
             ctx.translate(cx, cy);
             // 首がぐったりとさらに傾ぎながら迫る不気味な回転
-            ctx.rotate(-0.08 * ease + (Math.random() - 0.5) * 0.04);
+            ctx.rotate(-0.07 * ease + (Math.random() - 0.5) * 0.035);
             ctx.drawImage(
                 resolved.src,
                 resolved.sx, resolved.sy, resolved.sw, resolved.sh,
@@ -440,33 +446,50 @@ function drawJumpscareRealHoodPeek(ctx, w, h, ent, t) {
         }
     }
 
-    // 監視カメラの激しい横走査線・砂嵐ノイズ（終盤ほど濃く乱れる）
-    const noiseIntensity = 0.18 + clamp(t / cutSec, 0, 1) * 0.54;
-    const bandCount = 20;
+    // 顔中央への控えめな冷白スポット光（0.00s〜0.88s の間、青白い顔と虚ろな目の視認性を確保）
+    if (engulf < 0.95) {
+        const spotR = Math.min(w, h) * (0.42 + ease * 0.08);
+        const spotAlpha = (1 - engulf) * (dimFlash ? 0.34 : 0.24);
+        ctx.save();
+        try {
+            ctx.globalCompositeOperation = 'screen';
+            const spot = ctx.createRadialGradient(cx, cy, spotR * 0.06, cx, cy, spotR);
+            spot.addColorStop(0, `rgba(186, 200, 204, ${spotAlpha})`);
+            spot.addColorStop(0.52, `rgba(130, 144, 148, ${spotAlpha * 0.42})`);
+            spot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = spot;
+            ctx.fillRect(0, 0, w, h);
+        } finally {
+            ctx.restore();
+        }
+    }
+
+    // 監視カメラの横走査線・砂嵐ノイズ（顔の視認性を潰さないバランスで終盤ほど濃く乱れる）
+    const noiseIntensity = 0.16 + clamp(t / engulfStartSec, 0, 1) * 0.44;
+    const bandCount = 18;
     for (let i = 0; i < bandCount; i++) {
         const by = Math.random() * h;
-        const bh = 1.5 + Math.random() * 8.5;
-        const alpha = (0.07 + Math.random() * 0.25) * noiseIntensity;
+        const bh = 1.5 + Math.random() * 8.0;
+        const alpha = (0.06 + Math.random() * 0.22) * noiseIntensity;
         ctx.fillStyle = (i % 3 === 0)
-            ? `rgba(210, 214, 208, ${alpha})`
+            ? `rgba(212, 218, 214, ${alpha})`
             : `rgba(74, 78, 76, ${alpha * 0.85})`;
         ctx.fillRect(0, by, w, bh);
     }
 
-    // 四隅から視界を飲み込む深いフード影ビネット（0.68s以降は急激に暗く覆う）
-    const engulf = clamp((t - 0.68) / (cutSec - 0.68), 0, 1);
-    const vig = ctx.createRadialGradient(
-        w * 0.5,
-        h * 0.48,
-        Math.min(w, h) * (0.18 * (1 - engulf * 0.85)),
-        w * 0.5,
-        h * 0.48,
-        Math.max(w, h) * (0.64 * (1 - engulf * 0.35))
-    );
-    vig.addColorStop(0, `rgba(0, 0, 0, ${engulf * 0.65})`);
-    vig.addColorStop(1, 'rgba(0, 0, 0, 0.92)');
+    // 四隅のビネット（通常時は中央を開けて顔をくっきり見せ、0.88s〜1.02s で一気に暗転へ呑み込む）
+    const innerR = Math.min(w, h) * (0.28 * (1 - engulf * 0.88));
+    const outerR = Math.max(w, h) * (0.72 * (1 - engulf * 0.35));
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, innerR, w * 0.5, h * 0.48, outerR);
+    vig.addColorStop(0, `rgba(0, 0, 0, ${engulf * 0.82})`);
+    vig.addColorStop(1, `rgba(0, 0, 0, ${0.76 + engulf * 0.24})`);
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
+
+    if (engulf > 0.01) {
+        ctx.fillStyle = `rgba(2, 2, 3, ${engulf * engulf})`;
+        ctx.fillRect(0, 0, w, h);
+    }
 }
 
 // ロード完了時に monsters.js へ自己登録＆バックグラウンド先読みを開始（循環参照ゼロ）

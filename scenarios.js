@@ -1,8 +1,12 @@
 /**
  * scenarios.js
- * @version v6.0 (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 6)
+ * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 7)
  * @changes
- *   - [v6.0] 全20停車階・合計15人生存者保証を維持したまま、中盤#5を2体目のリアル怪物(realHood: 布を被った化け物)専用階(LIGHT_MODE.DIM ＋ LAMP_PATTERN.MID_DEAD / source: 'far' / delay: 0.25 / speed: 0.19)へ更新し、中盤(realHood)＋終盤(realMonster)の2体分散配置および1周での全12種化け物遭遇を両立
+ *   - [v7.0] isHuman 判定を (sp.kind === ENTITY_KIND.HUMAN || sp.kind === ENTITY_KIND.REAL_HUMAN) へ拡張し、本物リアル人間の正常救助および全20停車階・合計15人生存者保証を担保
+ *   - [v7.0] 中盤#8をリアル擬態(ENTITY_KIND.REAL_MIMIC: 人に化けた異質な化け物／LIGHT_MODE.NORMAL ＋ ランダム ALL_ON/MID_DEAD・source: 'far'・delay: 0.25・speed: 0.19・revealDepth: 0.54)へ更新し、1周で全13種の化け物全員と遭遇できる構成へ拡張
+ *   - [v7.0] 中盤#12の1人目を本物リアル人間(ENTITY_KIND.REAL_HUMAN／forcedStyleIdx: 0 会社員固定・delay: 0.20・speed: 0.20・lane: 0.0・中盤#8と同一のランダム電灯パターン)へ更新し、速度・照明・見た目・足音によるメタ読みを封鎖
+ *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 6)
+ *            - 全20停車階・合計15人生存者保証を維持したまま、中盤#5を2体目のリアル怪物(realHood: 布を被った化け物)専用階(LIGHT_MODE.DIM ＋ LAMP_PATTERN.MID_DEAD / source: 'far' / delay: 0.25 / speed: 0.19)へ更新し、中盤(realHood)＋終盤(realMonster)の2体分散配置および1周での全12種化け物遭遇を両立
  *   - [v5.0] (Plan A: Real Icon Monster - Phase 5)
  *            - 全20停車階・合計15人生存者保証を維持したまま、終盤#18を1匹だけのリアル怪物(realMonster: 異質な化け物)専用階(LIGHT_MODE.BLACKOUT_FLICKER ＋ LAMP_PATTERN.ALL_ON / source: 'far' / delay: 0.25 / speed: 0.18)へ更新し、1周で全11種の化け物全員と遭遇できる構成へ拡張
  *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 6)
@@ -159,9 +163,9 @@ function buildSafeDoorFeints(rawFeints, spawns) {
 
 /**
  * 1プレイ分の停車フロアシナリオ群（50階→1階・全20停車階）を生成する
- * - どのシャッフル結果でも必ず合計15人の人間が出現する構成
+ * - どのシャッフル結果でも必ず合計15人の人間（通常人間14人＋本物リアル人間1人）が出現する構成
  *   序盤（固定4階）：3人 ／ 中盤（シャッフル12階）：8人 ／ 終盤（シャッフル3階＋最終階）：4人
- * - 全12種の化け物（現行11種＋2体目のリアル怪物 realHood）が1周で漏れなく登場
+ * - 全13種の化け物（現行12種＋リアル擬態 realMimic）が1周で漏れなく登場
  * - 全化け物の速度は「見極めてから確実に閉めれば間に合う」適正バランス
  * - 左右6枚のどの部屋ドアから出てくるかリプレイ毎に変化し、空きドアのフェイント開閉も安全連動
  * @returns {Array<object>}
@@ -212,9 +216,11 @@ export function generateRunScenarios() {
         }
     ];
 
-    // 中盤プール（シャッフル12階・合計人間：8人／2体目のリアル怪物 realHood 含む多彩な脅威を配置）
+    // 中盤プール（シャッフル12階・合計人間：8人／リアル擬態 realMimic ＋ 本物リアル人間 realHuman を同条件で心理戦配置）
+    const mid8LampPattern = pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD]);
     const mid10HumanDoor = pickRandom(['leftMid', 'rightMid']);
     const mid11Door = pickRandom(['leftFar', 'rightFar']);
+    const mid12LampPattern = pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD]);
     const mid12SecondDoor = pickRandom(['leftNear', 'rightMid']);
     const mid15Door = pickRandom(['leftFar', 'rightFar']);
     const mid16Door = pickRandom(['leftMid', 'rightMid']);
@@ -251,13 +257,13 @@ export function generateRunScenarios() {
                 { door: 'leftNear', startTime: 2.35, holdSec: 0.32, peakOpen: 0.58, slam: true }
             ]
         },
-        // 8: 天井から落ちる化け物（新種：奥2本消灯の天井潜伏→落下→床這い突進）
+        // 8: リアルな普通の会社員に化け、近づいた瞬間に顎が裂けて豹変する化け物（リアル擬態）
         {
-            lightMode: LIGHT_MODE.DIM,
-            lampPattern: LAMP_PATTERN.FAR_OUT,
-            note: '天井から落ちる化け物',
+            lightMode: LIGHT_MODE.NORMAL,
+            lampPattern: mid8LampPattern,
+            note: '人に化けた異質な化け物',
             spawns: [
-                { kind: ENTITY_KIND.DROP_LURKER, source: 'far', delay: 0.25, speed: TIMING.DROP_RUSH_SPEED, lane: 0.0 }
+                { kind: ENTITY_KIND.REAL_MIMIC, source: 'far', delay: 0.25, speed: 0.19, lane: 0.0, revealDepth: 0.54 }
             ]
         },
         // 9: 看護師＋背後から赤い服の化け物（化け物通過に合わせて電灯が後ろからパチッと切れる）
@@ -292,13 +298,13 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.SPIRAL_MIMIC, source: mid11Door, delay: 0.65, speed: 0.19, revealDepth: 0.52 }
             ]
         },
-        // 12: 奥の人間1人＋遅れて横の部屋からもう1人（別ドアのフェイント1回）
+        // 12: 奥から本物のリアル会社員1人＋遅れて横の部屋からもう1人（中盤#8と同一照明・速度帯でメタ読み封鎖）
         {
             lightMode: LIGHT_MODE.NORMAL,
-            lampPattern: LAMP_PATTERN.ALL_ON,
+            lampPattern: mid12LampPattern,
             note: '奥の人間と横の部屋から出た人間',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.15, speed: 0.23, lane: 0.08 },
+                { kind: ENTITY_KIND.REAL_HUMAN, source: 'far', delay: 0.20, speed: 0.20, lane: 0.0, forcedStyleIdx: 0 },
                 { kind: ENTITY_KIND.HUMAN, source: mid12SecondDoor, delay: 2.1, speed: 0.21 }
             ],
             doorFeints: [
@@ -426,7 +432,7 @@ export function generateRunScenarios() {
 
         for (let eIdx = 0; eIdx < tpl.spawns.length; eIdx++) {
             const sp = tpl.spawns[eIdx];
-            const isHuman = (sp.kind === ENTITY_KIND.HUMAN);
+            const isHuman = (sp.kind === ENTITY_KIND.HUMAN || sp.kind === ENTITY_KIND.REAL_HUMAN);
             const isMonster = !isHuman;
             const isDropLurker = (sp.kind === ENTITY_KIND.DROP_LURKER);
             if (isHuman) totalHumansOnFloor++;

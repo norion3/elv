@@ -1,10 +1,15 @@
 /**
  * simulation.js
- * @version v6.0 (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 7)
+ * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 8)
  * @changes
- *   - [v6.0] 2体目のリアル怪物(realHood: 布を被った化け物)の無音接近(足音除外)および接近時の布擦れ＆湿った吐息気配音(audioExtra.playClothWhisper)発火制御を updateEntities() へ追加
- *   - [v6.0] triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_HOOD_PEEK(0.90s無音カット同期・shakeTime: 0.90 / shakeMagnitude: 7)のシェイク強度連携を追加
- *   - [v6.0] 実機動画(00:41)で確認されたゲームオーバー裏の下部メッセージ残留対策として、triggerJumpscare() にて worldState.hud.hintText = '化け物が侵入しました…' を更新するよう修正
+ *   - [v7.0] isMimicKind() へ ENTITY_KIND.REAL_MIMIC を追加し、変貌時は playTransformHorror を鳴らさず audioExtra.playRealMimicMorph(0, pan) を単独再生(0ms重複衝突防止)かつ revealTimer: 0.30s で制御するよう分岐
+ *   - [v7.0] onEntityHitGlass() へ REAL_MIMIC ガラス激突時のシェイク強度(shakeTime: 0.44 / shakeMagnitude: 12)を追加
+ *   - [v7.0] updateEntities() の足音マップへ ENTITY_KIND.REAL_HUMAN → ENTITY_KIND.HUMAN を追加し、変貌前 REAL_MIMIC と完全同一の靴音へ統一
+ *   - [v7.0] triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_JAW_SPLIT(0.94s無音カット同期・shakeTime: 0.94 / shakeMagnitude: 13)を追加し、REAL_HOOD_PEEK の shakeTime を 0.90s → 1.02s へ同期延長
+ *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 7)
+ *            - 2体目のリアル怪物(realHood: 布を被った化け物)の無音接近(足音除外)および接近時の布擦れ＆湿った吐息気配音(audioExtra.playClothWhisper)発火制御を updateEntities() へ追加
+ *            - triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_HOOD_PEEK(0.90s無音カット同期・shakeTime: 0.90 / shakeMagnitude: 7)のシェイク強度連携を追加
+ *            - 実機動画(00:41)で確認されたゲームオーバー裏の下部メッセージ残留対策として、triggerJumpscare() にて worldState.hud.hintText = '化け物が侵入しました…' を更新するよう修正
  *   - [v5.0] (Plan A: Real Icon Monster - Phase 6)
  *            - 1匹だけのリアル怪物(realMonster: 異質な化け物)の無音接近(足音除外)および接近時の監視カメラ低周波気配音(audioExtra.playRealPresence)発火制御を updateEntities() へ追加
  *            - triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_STARE(0.86s無音カット同期・監視カメラ震え shakeTime: 0.86 / shakeMagnitude: 8)のシェイク強度連携を追加
@@ -88,7 +93,11 @@ let lastSentLampHumLevel = -1;
  * @returns {boolean}
  */
 function isMimicKind(kind) {
-    return kind === ENTITY_KIND.MIMIC || kind === ENTITY_KIND.SPIRAL_MIMIC;
+    return (
+        kind === ENTITY_KIND.MIMIC ||
+        kind === ENTITY_KIND.SPIRAL_MIMIC ||
+        kind === ENTITY_KIND.REAL_MIMIC
+    );
 }
 
 /**
@@ -289,7 +298,7 @@ function arriveAtFloor() {
 }
 
 /**
- * 化け物がエレベーター内へ侵入した瞬間の10系統ジャンプスケア開始
+ * 化け物がエレベーター内へ侵入した瞬間の11系統ジャンプスケア開始
  * @param {object} entity
  */
 function triggerJumpscare(entity) {
@@ -321,8 +330,11 @@ function triggerJumpscare(entity) {
         worldState.shakeTime = 0.86;
         worldState.shakeMagnitude = 8;
     } else if (style === JUMPSCARE_STYLE.REAL_HOOD_PEEK) {
-        worldState.shakeTime = 0.90;
+        worldState.shakeTime = 1.02;
         worldState.shakeMagnitude = 7;
+    } else if (style === JUMPSCARE_STYLE.REAL_JAW_SPLIT) {
+        worldState.shakeTime = 0.94;
+        worldState.shakeMagnitude = 13;
     } else if (style === JUMPSCARE_STYLE.CEILING_DROP) {
         worldState.shakeTime = 1.05;
         worldState.shakeMagnitude = 18;
@@ -436,7 +448,7 @@ function shouldFinishPostClose(sc) {
 /**
  * 締め出された化け物・人間が強化ガラス窓へ到達した瞬間の演出処理
  * - 左右窓(glassSide)と窓中央目標レーン(glassTargetLane)を確定保存し、描画・ヒビ・ステレオ定位の左右を完全一致させる
- * - bang：ガラスへ叩きつけ（重低音衝撃＋ヒビ＋画面シェイク／sprinterは強シェイク14）
+ * - bang：ガラスへ叩きつけ（重低音衝撃＋ヒビ＋画面シェイク／sprinterは強シェイク14・realMimicは12）
  * - stare：叩かずにガラス前でピタッと止まり、静かにこちらを見守る（不協和気配音のみ）
  * @param {object} ent
  * @param {object|null} sc
@@ -474,6 +486,9 @@ function onEntityHitGlass(ent, sc) {
         if (ent.kind === ENTITY_KIND.SPRINTER) {
             worldState.shakeTime = 0.48;
             worldState.shakeMagnitude = 14;
+        } else if (ent.kind === ENTITY_KIND.REAL_MIMIC) {
+            worldState.shakeTime = 0.44;
+            worldState.shakeMagnitude = 12;
         } else {
             worldState.shakeTime = 0.42;
             worldState.shakeMagnitude = 11;
@@ -736,16 +751,22 @@ function updateEntities(sc, dt) {
             continue;
         }
 
-        // 擬態系（mimic / spiralMimic）が近づいて正体を現す瞬間
+        // 擬態系（mimic / spiralMimic / realMimic）が近づいて正体を現す瞬間
         if (isMimicKind(ent.kind) && !ent.revealed && ent.depth <= ent.revealDepth) {
             ent.revealed = true;
-            ent.revealTimer = 0.28; // 首が折れる／渦が開く一瞬のタメ（視認しやすく）
-            ent.speed = 0.25;       // 変貌後も確実に「閉」で間に合う適正スピード
+            const isRealMimic = (ent.kind === ENTITY_KIND.REAL_MIMIC);
+            ent.revealTimer = isRealMimic ? 0.30 : 0.28; // 首折れ／顎外れ／渦開きの視認用タメ
+            ent.speed = 0.25;                            // 変貌後も確実に「閉」で間に合う適正スピード
             ent.glitchTimer = 0.35;
             if (worldState.state !== GAME_STATE.POST_CLOSE) {
-                audioEngine.playTransformHorror(0);
-                if (ent.kind === ENTITY_KIND.SPIRAL_MIMIC) {
-                    audioEngine.playVoidDrone(clamp(1 - ent.depth, 0.2, 1), 0.12, pan);
+                if (isRealMimic) {
+                    // 0ms重複衝突防止のため REAL_MIMIC は専用変貌音を単独再生
+                    audioExtra.playRealMimicMorph(0, pan);
+                } else {
+                    audioEngine.playTransformHorror(0);
+                    if (ent.kind === ENTITY_KIND.SPIRAL_MIMIC) {
+                        audioEngine.playVoidDrone(clamp(1 - ent.depth, 0.2, 1), 0.12, pan);
+                    }
                 }
                 worldState.shakeTime = 0.20;
                 worldState.shakeMagnitude = 5;
@@ -846,9 +867,15 @@ function updateEntities(sc, dt) {
             if (ent.kind === ENTITY_KIND.SPRINTER) {
                 audioExtra.playSprintFootstep(proximity * postCloseAtten, 0, pan);
             } else {
-                const soundKind = (isMimicKind(ent.kind) && !ent.revealed)
-                    ? ENTITY_KIND.HUMAN
-                    : (ent.kind === ENTITY_KIND.DROP_LURKER ? ENTITY_KIND.CRAWLER : ent.kind);
+                let soundKind = ent.kind;
+                if (
+                    ent.kind === ENTITY_KIND.REAL_HUMAN ||
+                    (isMimicKind(ent.kind) && !ent.revealed)
+                ) {
+                    soundKind = ENTITY_KIND.HUMAN;
+                } else if (ent.kind === ENTITY_KIND.DROP_LURKER) {
+                    soundKind = ENTITY_KIND.CRAWLER;
+                }
                 if (
                     soundKind !== ENTITY_KIND.GHOST &&
                     soundKind !== ENTITY_KIND.SPLIT_SHADOW &&
