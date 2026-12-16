@@ -1,10 +1,14 @@
 /**
  * scenarios.js
- * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 7)
+ * @version v8.0 (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 3)
  * @changes
- *   - [v7.0] isHuman 判定を (sp.kind === ENTITY_KIND.HUMAN || sp.kind === ENTITY_KIND.REAL_HUMAN) へ拡張し、本物リアル人間の正常救助および全20停車階・合計15人生存者保証を担保
- *   - [v7.0] 中盤#8をリアル擬態(ENTITY_KIND.REAL_MIMIC: 人に化けた異質な化け物／LIGHT_MODE.NORMAL ＋ ランダム ALL_ON/MID_DEAD・source: 'far'・delay: 0.25・speed: 0.19・revealDepth: 0.54)へ更新し、1周で全13種の化け物全員と遭遇できる構成へ拡張
- *   - [v7.0] 中盤#12の1人目を本物リアル人間(ENTITY_KIND.REAL_HUMAN／forcedStyleIdx: 0 会社員固定・delay: 0.20・speed: 0.20・lane: 0.0・中盤#8と同一のランダム電灯パターン)へ更新し、速度・照明・見た目・足音によるメタ読みを封鎖
+ *   - [v8.0] v7.0 実機動画(00:18)で確認された中盤#12の 2D人間 × REAL_HUMAN 横並び衝突およびメタ読み漏れを解消するため、1人目を横ドア2D人間(leftMid/rightMid, delay: 0.45, speed: 0.23)、2人目を奥 REAL_HUMAN(source: 'far', delay: 0.90, speed: 0.20, lane: 0.0, forcedStyleIdx: 0)へ時間分離し不要フェイントを除去
+ *   - [v8.0] 全エンティティへ要所ホラー音(audio_horror.js)の1回限り発火管理フラグ(closeCuePlayed: false / glassScratchPlayed: false)を追加
+ *   - [v8.0] 静寂・遅れ階の3箇所(序盤#4: 0.95s / 無人#7: 2.95s / 終盤#19: 1.35s)へ遠方ノック定義(farKnock: { time, door, played })を追加
+ *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 7)
+ *            - isHuman 判定を (sp.kind === ENTITY_KIND.HUMAN || sp.kind === ENTITY_KIND.REAL_HUMAN) へ拡張し、本物リアル人間の正常救助および全20停車階・合計15人生存者保証を担保
+ *            - 中盤#8をリアル擬態(ENTITY_KIND.REAL_MIMIC: 人に化けた異質な化け物／LIGHT_MODE.NORMAL ＋ ランダム ALL_ON/MID_DEAD・source: 'far'・delay: 0.25・speed: 0.19・revealDepth: 0.54)へ更新し、1周で全13種の化け物全員と遭遇できる構成へ拡張
+ *            - 中盤#12の1人目を本物リアル人間(ENTITY_KIND.REAL_HUMAN／forcedStyleIdx: 0 会社員固定・delay: 0.20・speed: 0.20・lane: 0.0・中盤#8と同一のランダム電灯パターン)へ更新し、速度・照明・見た目・足音によるメタ読みを封鎖
  *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 6)
  *            - 全20停車階・合計15人生存者保証を維持したまま、中盤#5を2体目のリアル怪物(realHood: 布を被った化け物)専用階(LIGHT_MODE.DIM ＋ LAMP_PATTERN.MID_DEAD / source: 'far' / delay: 0.25 / speed: 0.19)へ更新し、中盤(realHood)＋終盤(realMonster)の2体分散配置および1周での全12種化け物遭遇を両立
  *   - [v5.0] (Plan A: Real Icon Monster - Phase 5)
@@ -30,7 +34,7 @@
  *            - 一般人6種の外見スタイル定義(HUMAN_STYLES)および左右6枚部屋ドアへのランダム割り当てを独立化
  *            - 全エンティティへの明示フラグ(isMonster / isHuman)刻印とNaN防護を実装
  *
- * 責務：停車フロア構成・生存者＆化け物の出現タイミング・速度・ドア割り当て・電灯パターン・ドアフェイント・一般人外見パターンの管理
+ * 責務：停車フロア構成・生存者＆化け物の出現タイミング・速度・ドア割り当て・電灯パターン・ドアフェイント・遠方ノック定義・一般人外見パターンの管理
  */
 
 const _Q = new URL(import.meta.url).search;
@@ -202,7 +206,7 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.CRAWLER, source: 'far', delay: 2.15, speed: 0.25, lane: 0.08 }
             ]
         },
-        // 4: 誰もいないと思わせて逆側の空きドアがチラ開き→奥の部屋から遅れて出る人間
+        // 4: 誰もいないと思わせて逆側の空きドアがチラ開き→遠方ノック→奥の部屋から遅れて出る人間
         {
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.ALL_ON,
@@ -212,7 +216,8 @@ export function generateRunScenarios() {
             ],
             doorFeints: [
                 { door: OPPOSITE_DOOR_MAP[early4Door], startTime: 0.55, holdSec: 0.35, peakOpen: 0.55, slam: true }
-            ]
+            ],
+            farKnock: { time: 0.95, door: early4Door }
         }
     ];
 
@@ -221,7 +226,7 @@ export function generateRunScenarios() {
     const mid10HumanDoor = pickRandom(['leftMid', 'rightMid']);
     const mid11Door = pickRandom(['leftFar', 'rightFar']);
     const mid12LampPattern = pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD]);
-    const mid12SecondDoor = pickRandom(['leftNear', 'rightMid']);
+    const mid12FirstDoor = pickRandom(['leftMid', 'rightMid']);
     const mid15Door = pickRandom(['leftFar', 'rightFar']);
     const mid16Door = pickRandom(['leftMid', 'rightMid']);
 
@@ -245,7 +250,7 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 1.35, speed: 0.23, lane: 0.14 }
             ]
         },
-        // 7: 誰もいないフェイク階（奥→中→手前のポルターガイスト開閉＋順次消灯）
+        // 7: 誰もいないフェイク階（奥→中→手前のポルターガイスト開閉＋順次消灯＋静寂後の遠方ノック）
         {
             lightMode: LIGHT_MODE.FLICKER,
             lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
@@ -255,7 +260,8 @@ export function generateRunScenarios() {
                 { door: 'leftFar', startTime: 0.55, holdSec: 0.35, peakOpen: 0.65, slam: true },
                 { door: 'rightMid', startTime: 1.45, holdSec: 0.40, peakOpen: 0.72, slam: true },
                 { door: 'leftNear', startTime: 2.35, holdSec: 0.32, peakOpen: 0.58, slam: true }
-            ]
+            ],
+            farKnock: { time: 2.95, door: 'rightFar' }
         },
         // 8: リアルな普通の会社員に化け、近づいた瞬間に顎が裂けて豹変する化け物（リアル擬態）
         {
@@ -298,17 +304,14 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.SPIRAL_MIMIC, source: mid11Door, delay: 0.65, speed: 0.19, revealDepth: 0.52 }
             ]
         },
-        // 12: 奥から本物のリアル会社員1人＋遅れて横の部屋からもう1人（中盤#8と同一照明・速度帯でメタ読み封鎖）
+        // 12: 横の部屋から2D人間が先に乗車→遅れて奥から本物のリアル会社員が単独対峙（横並び衝突＆メタ読み解消）
         {
             lightMode: LIGHT_MODE.NORMAL,
             lampPattern: mid12LampPattern,
             note: '奥の人間と横の部屋から出た人間',
             spawns: [
-                { kind: ENTITY_KIND.REAL_HUMAN, source: 'far', delay: 0.20, speed: 0.20, lane: 0.0, forcedStyleIdx: 0 },
-                { kind: ENTITY_KIND.HUMAN, source: mid12SecondDoor, delay: 2.1, speed: 0.21 }
-            ],
-            doorFeints: [
-                { door: OPPOSITE_DOOR_MAP[mid12SecondDoor], startTime: 1.15, holdSec: 0.30, peakOpen: 0.52, slam: true }
+                { kind: ENTITY_KIND.HUMAN, source: mid12FirstDoor, delay: 0.45, speed: 0.23 },
+                { kind: ENTITY_KIND.REAL_HUMAN, source: 'far', delay: 0.90, speed: 0.20, lane: 0.0, forcedStyleIdx: 0 }
             ]
         },
         // 13: 赤色非常灯の中で最奥から猛スピードで疾走する化け物（新種：通過消灯）
@@ -382,7 +385,7 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.REAL_MONSTER, source: 'far', delay: 0.25, speed: 0.18, lane: 0.0 }
             ]
         },
-        // 19: 奥消灯＋連続ノック風チラ開きフェイントの中、遅れて奥の部屋から出る人間
+        // 19: 奥消灯＋連続ノック風チラ開きフェイント＋遠方ノックの中、遅れて奥の部屋から出る人間
         {
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.FAR_OUT,
@@ -393,7 +396,8 @@ export function generateRunScenarios() {
             doorFeints: [
                 { door: late19FeintDoor, startTime: 0.45, holdSec: 0.22, peakOpen: 0.44, slam: false },
                 { door: late19FeintDoor, startTime: 1.05, holdSec: 0.28, peakOpen: 0.62, slam: true }
-            ]
+            ],
+            farKnock: { time: 1.35, door: late19Door }
         }
     ];
 
@@ -481,10 +485,20 @@ export function generateRunScenarios() {
                 hitGlass: false,
                 hitGlassTime: 0,
                 stareSoundPlayed: false,
+                closeCuePlayed: false,
+                glassScratchPlayed: false,
                 bangAccum: 0,
                 glitchTimer: 0
             };
         }
+
+        const farKnock = (tpl.farKnock && Number.isFinite(tpl.farKnock.time))
+            ? {
+                time: tpl.farKnock.time,
+                door: tpl.farKnock.door || '',
+                played: false
+            }
+            : null;
 
         scenarios[idx] = {
             floor: floorNum,
@@ -495,6 +509,7 @@ export function generateRunScenarios() {
             totalHumans: totalHumansOnFloor,
             rescuedOnFloor: 0,
             doorFeints: buildSafeDoorFeints(tpl.doorFeints, tpl.spawns),
+            farKnock,
             doorStates: {
                 leftNear: 0,
                 rightNear: 0,

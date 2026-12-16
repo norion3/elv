@@ -1,9 +1,12 @@
 /**
  * main.js
- * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 9)
+ * @version v8.0 (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 5)
  * @changes
- *   - [v7.0] キャッシュバスター統一バージョン APP_VER を '7' へ更新し、全モジュールへ自動伝播
- *   - [v7.0] Promise.all 並列ロードへ3体目のリアル擬態＆本物リアル人間モジュール(./monster_real3.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v8.0] キャッシュバスター統一バージョン APP_VER を '8' へ更新し、全モジュールへ自動伝播
+ *   - [v8.0] Promise.all 並列ロードへ新規要所ホラー効果音モジュール(./audio_horror.js)を追加し、bootApp() 実行前の並列読み込み完了を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 9)
+ *            - キャッシュバスター統一バージョン APP_VER を '7' へ更新し、全モジュールへ自動伝播
+ *            - Promise.all 並列ロードへ3体目のリアル擬態＆本物リアル人間モジュール(./monster_real3.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
  *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 8)
  *            - キャッシュバスター統一バージョン APP_VER を '6' へ更新し、全モジュールへ自動伝播
  *            - Promise.all 並列ロードへ2体目のリアル怪物モジュール(./monster_real2.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
@@ -29,7 +32,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '7';
+export const APP_VER = '8';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';
@@ -80,6 +83,7 @@ const [
     import(`./dom_ui.js${_Q}`),
     import(`./input.js${_Q}`),
     import(`./audio_extra.js${_Q}`),
+    import(`./audio_horror.js${_Q}`),
     import(`./monsters_extra.js${_Q}`),
     import(`./monster_real.js${_Q}`),
     import(`./monster_real2.js${_Q}`),

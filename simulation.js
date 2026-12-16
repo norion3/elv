@@ -1,11 +1,20 @@
 /**
  * simulation.js
- * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 8)
+ * @version v8.0 (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 4)
  * @changes
- *   - [v7.0] isMimicKind() へ ENTITY_KIND.REAL_MIMIC を追加し、変貌時は playTransformHorror を鳴らさず audioExtra.playRealMimicMorph(0, pan) を単独再生(0ms重複衝突防止)かつ revealTimer: 0.30s で制御するよう分岐
- *   - [v7.0] onEntityHitGlass() へ REAL_MIMIC ガラス激突時のシェイク強度(shakeTime: 0.44 / shakeMagnitude: 12)を追加
- *   - [v7.0] updateEntities() の足音マップへ ENTITY_KIND.REAL_HUMAN → ENTITY_KIND.HUMAN を追加し、変貌前 REAL_MIMIC と完全同一の靴音へ統一
- *   - [v7.0] triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_JAW_SPLIT(0.94s無音カット同期・shakeTime: 0.94 / shakeMagnitude: 13)を追加し、REAL_HOOD_PEEK の shakeTime を 0.90s → 1.02s へ同期延長
+ *   - [v8.0] 要所ホラー効果音モジュール(audio_horror.js)を import.meta.url クエリ自動伝播(_Q)の Promise.all 並列ロードへ追加し、startNewRun() にてクールダウン＆移動軋みフラグを安全リセット
+ *   - [v8.0] 6箇所の厳密ガード付きピンポイント恐怖音発火制御を追加：
+ *            ① MOVING 中は floorDiff >= 3 の中盤〜終盤節目階(idx 5/9/14/18)のみ movingElapsed >= 0.14s で audioHorror.playCableGroan を1回発火（到着ベル前 +240ms 余裕で終了）
+ *            ② arriveAtFloor() にて擬態系(mimic / spiralMimic / realMimic)を完全除外した危険階(RED_EMERGENCY / BLACKOUT_FLICKER / REAL_HOOD)のみ +0.26s 遅延で audioHorror.playArrivalChill を発火
+ *            ③ updateFarKnock() を追加し、対象3階(#4/#7/#19)の静寂タイミングで audioHorror.playFarKnock をステレオ定位発火
+ *            ④ updateEntities() にて扉開放中(OPEN / OPENING)かつ口喉系7種(crawler / tall / ceiling / 着地後 dropLurker / 変貌後 mimic・spiralMimic・realMimic)が depth <= 0.34 到達時に1体1回限り audioHorror.playBreathClose を発火
+ *            ⑤ updateEntities() にて停車・閉鎖観察中(POST_CLOSE / CLOSING)限定で stare 型化け物の hitGlassTime >= 0.36s 到達時に1体1回限り audioHorror.playGlassScratch を発火
+ *            ⑥ updateFloorLamps() にて SEQUENTIAL_OUT 3本目消灯(lampIdx === 1)または PASS_OUT 手前消灯(lampIdx === 0)の +0.06s 後に audioHorror.playSubSilenceDrop を発火
+ *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 8)
+ *            - isMimicKind() へ ENTITY_KIND.REAL_MIMIC を追加し、変貌時は playTransformHorror を鳴らさず audioExtra.playRealMimicMorph(0, pan) を単独再生(0ms重複衝突防止)かつ revealTimer: 0.30s で制御するよう分岐
+ *            - onEntityHitGlass() へ REAL_MIMIC ガラス激突時のシェイク強度(shakeTime: 0.44 / shakeMagnitude: 12)を追加
+ *            - updateEntities() の足音マップへ ENTITY_KIND.REAL_HUMAN → ENTITY_KIND.HUMAN を追加し、変貌前 REAL_MIMIC と完全同一の靴音へ統一
+ *            - triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_JAW_SPLIT(0.94s無音カット同期・shakeTime: 0.94 / shakeMagnitude: 13)を追加し、REAL_HOOD_PEEK の shakeTime を 0.90s → 1.02s へ同期延長
  *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 7)
  *            - 2体目のリアル怪物(realHood: 布を被った化け物)の無音接近(足音除外)および接近時の布擦れ＆湿った吐息気配音(audioExtra.playClothWhisper)発火制御を updateEntities() へ追加
  *            - triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_HOOD_PEEK(0.90s無音カット同期・shakeTime: 0.90 / shakeMagnitude: 7)のシェイク強度連携を追加
@@ -36,7 +45,7 @@
  *            - setTimeoutを完全廃止し、ジャンプスケア＆1階脱出クリアの余韻遷移をメインループdt駆動へ統一
  *            - 同時発生主役音のWeb Audioクロック遅延分離・POST_CLOSE突進境界(0.55)整合・GCゼロ集計を実装
  *
- * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・エンティティ移動・落下＆疾走挙動・擬態変貌・鉄壁防御＆ガラス演出・救助/終了判定
+ * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・遠方ノック・要所ホラー音連携・エンティティ移動・落下＆疾走挙動・擬態変貌・鉄壁防御＆ガラス演出・救助/終了判定
  */
 
 const _Q = new URL(import.meta.url).search;
@@ -68,12 +77,14 @@ const [
     },
     { audioEngine },
     { audioExtra },
+    { audioHorror },
     { generateRunScenarios }
 ] = await Promise.all([
     import(`./constants.js${_Q}`),
     import(`./world_state.js${_Q}`),
     import(`./audio.js${_Q}`),
     import(`./audio_extra.js${_Q}`),
+    import(`./audio_horror.js${_Q}`),
     import(`./scenarios.js${_Q}`)
 ]);
 
@@ -87,6 +98,10 @@ const SEQUENTIAL_OUT_STEPS = Object.freeze([
 /** 蛍光灯環境ハムの前回送信レベル（不要なAudioParam連続スケジュール防止用） */
 let lastSentLampHumLevel = -1;
 
+/** 移動中の鉄索軋み音（floorDiff >= 3 の節目階のみ1回発火）管理フラグ */
+let shouldPlayCableGroanThisMove = false;
+let cableGroanPlayedThisMove = false;
+
 /**
  * 擬態系（人間に化けて近づく化け物）かどうかを判定する
  * @param {string} kind
@@ -98,6 +113,54 @@ function isMimicKind(kind) {
         kind === ENTITY_KIND.SPIRAL_MIMIC ||
         kind === ENTITY_KIND.REAL_MIMIC
     );
+}
+
+/**
+ * 到着時の冷気残響音（playArrivalChill）を鳴らすべき危険フロアかを判定する
+ * - 擬態系（mimic / spiralMimic / realMimic）が含まれる階は心理戦ネタバレ防止のため完全除外
+ * - 視覚的に異常が確定している非常灯・暗闇点滅・布フード単体階のみ対象
+ * @param {object|null} scenario
+ * @returns {boolean}
+ */
+function shouldPlayArrivalChill(scenario) {
+    if (!scenario) return false;
+    const entities = scenario.entities;
+    let hasRealHood = false;
+
+    if (Array.isArray(entities)) {
+        for (let i = 0; i < entities.length; i++) {
+            const k = entities[i].kind;
+            if (isMimicKind(k)) return false;
+            if (k === ENTITY_KIND.REAL_HOOD) hasRealHood = true;
+        }
+    }
+
+    return (
+        hasRealHood ||
+        scenario.lightMode === LIGHT_MODE.RED_EMERGENCY ||
+        scenario.lightMode === LIGHT_MODE.BLACKOUT_FLICKER
+    );
+}
+
+/**
+ * 至近距離1回限り息遣い音（playBreathClose）の対象エンティティかを判定する
+ * - 口・喉があり接近息遣いが映える7種（固有音4種と重複しない対象のみ）
+ * @param {object} ent
+ * @returns {boolean}
+ */
+function isBreathCloseKind(ent) {
+    if (!ent || !ent.isMonster) return false;
+    const k = ent.kind;
+    if (k === ENTITY_KIND.CRAWLER || k === ENTITY_KIND.TALL || k === ENTITY_KIND.CEILING) {
+        return true;
+    }
+    if (k === ENTITY_KIND.DROP_LURKER) {
+        return ent.dropPhase === 'rush';
+    }
+    if (isMimicKind(k)) {
+        return Boolean(ent.revealed);
+    }
+    return false;
 }
 
 /**
@@ -168,7 +231,10 @@ function resolveGlassSide(ent, sc) {
  */
 export function startNewRun() {
     audioEngine.stopAllLoops();
+    audioHorror.resetHorrorAudioCooldowns();
     lastSentLampHumLevel = -1;
+    shouldPlayCableGroanThisMove = false;
+    cableGroanPlayedThisMove = false;
     resetWorldState(GAME_STATE.MOVING);
     worldState.isWaitingStart = false;
     worldState.isStaticRest = false;
@@ -227,6 +293,14 @@ function beginMovingToNextFloor() {
         : GAME_CONFIG.GOAL_FLOOR;
     worldState.targetFloor = targetFloor;
 
+    // 3階差移動(総所要 1.00s)の中盤〜終盤節目(4回)のみ移動中ワイヤー軋みを予約（到着ベル前に完全終了）
+    const floorDiff = worldState.currentDisplayFloor - targetFloor;
+    const idx = worldState.scenarioIdx;
+    shouldPlayCableGroanThisMove =
+        (floorDiff >= 3) &&
+        (idx === 5 || idx === 9 || idx === 14 || idx === 18);
+    cableGroanPlayedThisMove = false;
+
     worldState.hud.closeBtnEnabled = false;
     worldState.hud.lampMode = 'moving';
     worldState.hud.dirArrowActive = true;
@@ -245,6 +319,8 @@ function arriveAtFloor() {
     audioEngine.stopElevatorHum();
     audioEngine.stopLampHum();
     lastSentLampHumLevel = -1;
+    shouldPlayCableGroanThisMove = false;
+    cableGroanPlayedThisMove = false;
     audioEngine.playDing(0);
     worldState.hud.dirArrowActive = false;
 
@@ -287,6 +363,9 @@ function arriveAtFloor() {
 
     // 到着ベル直後に扉スライド音を重ねずに分離再生＆蛍光灯環境ハム開始
     audioEngine.playDoorSlide(true, 0.08);
+    if (shouldPlayArrivalChill(scenario)) {
+        audioHorror.playArrivalChill(0.26);
+    }
     const initialHum = computeLampHumLevel();
     lastSentLampHumLevel = initialHum;
     audioEngine.startLampHum(initialHum);
@@ -528,7 +607,7 @@ function updateLighting(sc) {
 }
 
 /**
- * 4本蛍光灯の個別点灯・球切れ・通過消灯を更新し、蛍光灯環境ハム音量と同期する
+ * 4本蛍光灯の個別点灯・球切れ・通過消灯を更新し、蛍光灯環境ハム音量および最後球切れ沈み込み音と同期する
  * @param {object} sc
  */
 function updateFloorLamps(sc) {
@@ -559,6 +638,10 @@ function updateFloorLamps(sc) {
                     burned[step.lampIdx] = true;
                     states[step.lampIdx] = 0;
                     audioEngine.playLampBurnout(0);
+                    // 3本目消灯の +0.06s 後に静寂沈み込み音を発火
+                    if (step.lampIdx === 1) {
+                        audioHorror.playSubSilenceDrop(0.06);
+                    }
                 }
             } else {
                 break;
@@ -579,6 +662,10 @@ function updateFloorLamps(sc) {
                     burned[lampIdx] = true;
                     states[lampIdx] = 0;
                     audioEngine.playLampBurnout(0);
+                    // 手前（最後）の蛍光灯消灯の +0.06s 後に静寂沈み込み音を発火
+                    if (lampIdx === 0) {
+                        audioHorror.playSubSilenceDrop(0.06);
+                    }
                 }
             }
         }
@@ -589,6 +676,22 @@ function updateFloorLamps(sc) {
     if (Math.abs(nextHum - lastSentLampHumLevel) >= 0.03) {
         lastSentLampHumLevel = nextHum;
         audioEngine.setLampHumLevel(nextHum);
+    }
+}
+
+/**
+ * 静寂・遅れ階に設定された遠方ノックイベント（farKnock）を1回だけ発火する
+ * @param {object} sc
+ */
+function updateFarKnock(sc) {
+    const fk = sc.farKnock;
+    if (!fk || fk.played) return;
+    if (worldState.state === GAME_STATE.POST_CLOSE || worldState.state === GAME_STATE.CLOSING) {
+        return;
+    }
+    if (worldState.openElapsed >= fk.time) {
+        fk.played = true;
+        audioHorror.playFarKnock(0, calcPanFromDoor(fk.door));
     }
 }
 
@@ -676,7 +779,15 @@ function updateEntities(sc, dt) {
                 ent.lane += (ent.glassTargetLane - ent.lane) * Math.min(1, dt * 14);
             }
             if (ent.isMonster && ent.glassBehavior === GLASS_BEHAVIOR.STARE) {
-                // 静かに見守る化け物：叩かずに窓の外でピタッと静止
+                // 静かに見守る化け物：停車・閉鎖観察中のみ 0.36s 時点で微かなガラス爪擦れを1回だけ発火
+                if (
+                    !ent.glassScratchPlayed &&
+                    ent.hitGlassTime >= 0.36 &&
+                    (worldState.state === GAME_STATE.POST_CLOSE || worldState.state === GAME_STATE.CLOSING)
+                ) {
+                    ent.glassScratchPlayed = true;
+                    audioHorror.playGlassScratch(0, calcPanFromLane(ent.glassTargetLane || ent.lane));
+                }
                 continue;
             }
             ent.phase += dt * (ent.isMonster ? 22 : 12);
@@ -818,6 +929,18 @@ function updateEntities(sc, dt) {
 
         const proximity = clamp(1 - ent.depth, 0, 1);
         const postCloseAtten = (worldState.state === GAME_STATE.POST_CLOSE) ? 0.5 : 1.0;
+
+        // 至近距離1回限り息遣い音（扉開放中 ＆ 口喉系7種限定 ＆ depth <= 0.34）
+        if (
+            !ent.closeCuePlayed &&
+            ent.depth <= 0.34 &&
+            ent.depth > TIMING.ENTITY_ENTRY_DEPTH &&
+            (worldState.state === GAME_STATE.OPEN || worldState.state === GAME_STATE.OPENING) &&
+            isBreathCloseKind(ent)
+        ) {
+            ent.closeCuePlayed = true;
+            audioHorror.playBreathClose(0, pan);
+        }
 
         // 化け物固有の予兆サウンド（白い帽子：ポ…ポ…／渦顔・顔裂け：空間歪みうなり／リアル怪物：監視カメラ低周波気配音／布フード：布擦れ＆湿った吐息）
         if (ent.depth > 0.08 && ent.depth < 0.96) {
@@ -1011,6 +1134,17 @@ export function stepSimulation(dtSec = TIMING.FIXED_DT_SEC) {
         worldState.stateTimer += dt;
         worldState.movingElapsed += dt;
 
+        // 3階差節目移動時のみ 0.14s 時点で鉄索軋み音を1回発火（持続 0.62s → 0.76s で到着ベル前に完了）
+        if (
+            shouldPlayCableGroanThisMove &&
+            !cableGroanPlayedThisMove &&
+            worldState.movingElapsed >= 0.14
+        ) {
+            cableGroanPlayedThisMove = true;
+            const pan = ((worldState.scenarioIdx & 1) === 0) ? -0.25 : 0.25;
+            audioHorror.playCableGroan(0, pan);
+        }
+
         const vh = Math.max(300, worldState.viewHeight || 0);
         const scrollSpeed = Math.min(vh * 2.8, vh * (0.9 + worldState.movingElapsed * 4.2));
         worldState.shaftScrollY += scrollSpeed * dt;
@@ -1058,12 +1192,13 @@ export function stepSimulation(dtSec = TIMING.FIXED_DT_SEC) {
         }
     }
 
-    // 5. 現在フロアの照明・4本蛍光灯・部屋ドアフェイント・全エンティティを更新
+    // 5. 現在フロアの照明・4本蛍光灯・部屋ドアフェイント・遠方ノック・全エンティティを更新
     const sc = worldState.currentScenario;
     if (sc) {
         worldState.openElapsed += dt;
         updateLighting(sc);
         updateDoorFeints(sc, dt);
+        updateFarKnock(sc);
         updateEntities(sc, dt);
         updateFloorLamps(sc);
     }

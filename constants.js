@@ -1,10 +1,12 @@
 /**
  * constants.js
- * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 1)
+ * @version v8.0 (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 1)
  * @changes
- *   - [v7.0] キャッシュバージョン MODULE_VER を '7' へ更新
- *   - [v7.0] リアル擬態(REAL_MIMIC: 人に化けた異質な化け物)およびプランA用の本物リアル人間(REAL_HUMAN)を ENTITY_KIND へ追加
- *   - [v7.0] REAL_MIMIC のガラス挙動(MONSTER_GLASS_BEHAVIOR: BANG)、専用襲撃演出(JUMPSCARE_STYLE.REAL_JAW_SPLIT / MONSTER_JUMPSCARE_STYLE)、名称(MONSTER_LABELS)、敗因ヒント(MONSTER_TIPS)を追加
+ *   - [v8.0] キャッシュバージョン MODULE_VER を '8' へ更新
+ *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '7' へ更新
+ *            - リアル擬態(REAL_MIMIC: 人に化けた異質な化け物)およびプランA用の本物リアル人間(REAL_HUMAN)を ENTITY_KIND へ追加
+ *            - REAL_MIMIC のガラス挙動(MONSTER_GLASS_BEHAVIOR: BANG)、専用襲撃演出(JUMPSCARE_STYLE.REAL_JAW_SPLIT / MONSTER_JUMPSCARE_STYLE)、名称(MONSTER_LABELS)、敗因ヒント(MONSTER_TIPS)を追加
  *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '6' へ更新
  *            - 2体目のリアル怪物(REAL_HOOD: 布を被った化け物)を ENTITY_KIND・MONSTER_GLASS_BEHAVIOR(STARE)・JUMPSCARE_STYLE(REAL_HOOD_PEEK)・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS へ追加
@@ -35,7 +37,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '7';
+export const MODULE_VER = '8';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
