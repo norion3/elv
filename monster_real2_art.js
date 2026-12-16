@@ -1,9 +1,12 @@
 /**
  * monster_real2_art.js
- * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 3)
+ * @version v15.0 (RealHood Third Eye & Identification Polish - Phase 2)
  * @changes
- *   - [v7.0] v6.0 実機動画修正①として、realHood 接近ポーズ(approach)の外套シルエットを筒状から裾へ自然に広がる A ラインへ改善し、縦ドレープ・ショール重なり・冷たい蛍光灯リムライトを新輪郭へ同期
- *   - [v7.0] 接近ポーズ(approach)の左右へ垂れ下がるボロ袖の段差シルエットおよび袖口奥の暗い腕の陰影を追加し、ボロ布を羽織った不気味な人影の立体感を強化（glassポーズ・顔描画・グレイン・アンカーは無変更）
+ *   - [v15.0] 既存の顔輪郭・左右の目・眉・鼻・口・ボロ布フード・Aライン外套・垂れ袖・監視カメラグレインを一切変更せず、drawPaleHoodFace() の額中央(0, -27.5)へ左右の目と質感・実効輝度を完全一致させた切れ長アーモンド型の「第三の目」（眼窩 12.2x8.2・白目 7.0x3.3[glass 3.8] #9ba2a0・瞳 2.8・キャッチライト 0.85・上瞼ライン＆薄い皮膚しわ影）を追加し、音OFF環境でも人間との即座判別を実現
+ *   - [v15.0] 額のおでこ浮き防止と第三の目視認性両立のため、browCast の終了位置を y=-14 → y=-24(0.92→0.42→0) へ穏やかに調整し、額中央を掠める前髪2本のみを 3〜4px 外側へ回避
+ *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 3)
+ *            - v6.0 実機動画修正①として、realHood 接近ポーズ(approach)の外套シルエットを筒状から裾へ自然に広がる A ラインへ改善し、縦ドレープ・ショール重なり・冷たい蛍光灯リムライトを新輪郭へ同期
+ *            - 接近ポーズ(approach)の左右へ垂れ下がるボロ袖の段差シルエットおよび袖口奥の暗い腕の陰影を追加し、ボロ布を羽織った不気味な人影の立体感を強化（glassポーズ・顔描画・グレイン・アンカーは無変更）
  *   - [v6.0] (Candidate A: Second Real Monster realHood & v5.0 Polish - Phase 4)
  *            - 2体目のリアル怪物(realHood: 布を被った化け物)用の高精細オフスクリーン焼き込みアートモジュールを新規作成
  *            - import.meta.url クエリ自動伝播(_Q + Top-Level await import)対応により、main.js の APP_VER からキャッシュ統一を自動継承
@@ -429,7 +432,7 @@ function drawHoodBackCavity(ctx, hx, hy, tiltRad, scale) {
 }
 
 /**
- * フードの深い影の奥に浮かぶ、生気のない青白い実写調の顔＆湿った濡れ髪を描画する
+ * フードの深い影の奥に浮かぶ、生気のない青白い実写調の顔＆額の第三の目＆湿った濡れ髪を描画する
  * （IMG_7748.png のような落ち窪んだ目元・青白い頬・虚ろな視線・半開きの口元を多層陰影で造形）
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} hx
@@ -484,13 +487,13 @@ function drawPaleHoodFace(ctx, hx, hy, tiltRad, scale, isGlassPose) {
         try {
             ctx.clip();
 
-            // 額上部へのフードの濃い落ち影（生々しい奥行き）
-            const browCast = ctx.createLinearGradient(0, -52, 0, -14);
-            browCast.addColorStop(0, 'rgba(4, 5, 6, 0.94)');
-            browCast.addColorStop(0.55, 'rgba(8, 9, 11, 0.62)');
+            // 額上部へのフードの濃い落ち影（おでこ浮きを防ぎつつ第三の目の視認性を両立する穏健調整）
+            const browCast = ctx.createLinearGradient(0, -52, 0, -24);
+            browCast.addColorStop(0, 'rgba(4, 5, 6, 0.92)');
+            browCast.addColorStop(0.55, 'rgba(8, 9, 11, 0.42)');
             browCast.addColorStop(1, 'rgba(8, 9, 11, 0)');
             ctx.fillStyle = browCast;
-            ctx.fillRect(-40, -52, 80, 42);
+            ctx.fillRect(-40, -52, 80, 30);
 
             // 左右の頬骨の落ち窪み（やつれた陰影）
             const drawHollow = (cx0, cy0, rx, ry, alpha) => {
@@ -573,6 +576,57 @@ function drawPaleHoodFace(ctx, hx, hy, tiltRad, scale, isGlassPose) {
             drawEyeSocket(-13.5, -7.5, true);
             drawEyeSocket(13.5, -7.0, false);
 
+            // 額中央の第三の目（左右の目と同系トーンの切れ長アーモンド型・眉なし・薄い皮膚しわ影付き）
+            const drawThirdEye = (ex, ey) => {
+                const sg = ctx.createRadialGradient(ex, ey, 1.8, ex, ey + 0.5, 13);
+                sg.addColorStop(0, 'rgba(6, 7, 9, 0.94)');
+                sg.addColorStop(0.52, 'rgba(16, 18, 21, 0.78)');
+                sg.addColorStop(0.82, 'rgba(28, 30, 33, 0.30)');
+                sg.addColorStop(1, 'rgba(28, 30, 33, 0)');
+                ctx.fillStyle = sg;
+                ctx.beginPath();
+                ctx.ellipse(ex, ey + 0.5, 12.2, 8.2, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 切れ長アーモンド型の白目（フード影の下で左右の目と実効輝度が完全一致する #9ba2a0）
+                const eyeOpenH = isGlassPose ? 3.8 : 3.3;
+                ctx.fillStyle = '#9ba2a0';
+                ctx.beginPath();
+                ctx.ellipse(ex, ey, 7.0, eyeOpenH, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // こちらを正面から静かに見据える暗い瞳（左右よりわずかに小径 2.8）
+                const pupilOffsetY = isGlassPose ? -0.4 : -0.2;
+                ctx.fillStyle = '#090a0c';
+                ctx.beginPath();
+                ctx.arc(ex, ey + pupilOffsetY, 2.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 極小の冷たい蛍光灯キャッチライト
+                ctx.fillStyle = 'rgba(220, 232, 234, 0.68)';
+                ctx.beginPath();
+                ctx.arc(ex - 1.0, ey + pupilOffsetY - 0.9, 0.85, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 重く垂れた上瞼ライン
+                ctx.strokeStyle = 'rgba(6, 7, 9, 0.92)';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(ex - 7.8, ey - 0.8);
+                ctx.quadraticCurveTo(ex, ey - eyeOpenH - 2.0, ex + 7.8, ey - 0.8);
+                ctx.stroke();
+
+                // 皮膚に開いた瞼の薄いしわ影（眉は描かず生理的な不気味さを維持）
+                ctx.strokeStyle = 'rgba(18, 20, 22, 0.44)';
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.moveTo(ex - 6.8, ey - eyeOpenH - 3.6);
+                ctx.quadraticCurveTo(ex, ey - eyeOpenH - 4.8, ex + 6.8, ey - eyeOpenH - 3.6);
+                ctx.stroke();
+            };
+
+            drawThirdEye(0, -27.5);
+
             // 鼻筋の冷たいハイライト＋鼻先の立体影＋左右の鼻孔（派手な線を避け陰影だけで造形）
             const noseLight = ctx.createLinearGradient(-2, -9, 2, 13);
             noseLight.addColorStop(0, 'rgba(176, 184, 180, 0.42)');
@@ -642,13 +696,13 @@ function drawPaleHoodFace(ctx, hx, hy, tiltRad, scale, isGlassPose) {
             ctx.restore();
         }
 
-        // 3. 額〜頬へ不規則に張り付く細く湿った黒髪の束（リアルな不穏さを大きく補強）
+        // 3. 額〜頬へ不規則に張り付く細く湿った黒髪の束（中央2本のみ第三の目を避けて 3〜4px 外側へ配置）
         const hairStrands = [
             [-28, -46, -34, -10, -28, 36, 2.2, 0.88],
             [-22, -48, -26, -16, -24, 24, 1.5, 0.82],
             [-14, -49, -18, -24, -16, -2, 1.1, 0.72],
-            [-6,  -50, -10, -28, -12, -10, 0.9, 0.65],
-            [4,   -50,  8,  -26,  11, -6, 1.0, 0.68],
+            [-9,  -49, -13, -28, -15, -11, 0.9, 0.65],
+            [9,   -49,  13, -26,  15, -8, 1.0, 0.68],
             [14,  -49,  20, -18,  22, 16, 1.4, 0.80],
             [22,  -48,  30, -8,   29, 34, 2.0, 0.88],
             [27,  -44,  34, -2,   32, 46, 2.4, 0.92],

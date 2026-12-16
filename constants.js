@@ -1,8 +1,11 @@
 /**
  * constants.js
- * @version v14.0 (Realistic Elevator Door Audio - Phase 1)
+ * @version v15.0 (RealHood Third Eye & Identification Polish - Phase 1)
  * @changes
- *   - [v14.0] キャッシュバージョン MODULE_VER を '14' へ更新
+ *   - [v15.0] キャッシュバージョン MODULE_VER を '15' へ更新
+ *   - [v15.0] 布を被った化け物(ENTITY_KIND.REAL_HOOD)の額の第三の目追加に伴い、MONSTER_TIPS[ENTITY_KIND.REAL_HOOD] を「ボロ布と額の第三の目を見たらすぐ「閉」を押しましょう。」へ更新
+ *   - [v14.0] (Realistic Elevator Door Audio - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '14' へ更新
  *   - [v13.0] (Mimic Reveal Timing & Tension Rebalance - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '13' へ更新
  *   - [v12.0] (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 1)
@@ -53,7 +56,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '14';
+export const MODULE_VER = '15';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -252,7 +255,7 @@ export const MONSTER_TIPS = Object.freeze({
     [ENTITY_KIND.DROP_LURKER]: '天井の異変と落下音に気づいたらすぐ「閉」を押しましょう。',
     [ENTITY_KIND.SPRINTER]: '猛スピードの足音と人影を見たら迷わず「閉」を押しましょう。',
     [ENTITY_KIND.REAL_MONSTER]: '暗闇の向こうに潜む異質な人影を見たらすぐ「閉」を押しましょう。',
-    [ENTITY_KIND.REAL_HOOD]: 'ボロ布を被った不気味な人影を見たらすぐ「閉」を押しましょう。',
+    [ENTITY_KIND.REAL_HOOD]: 'ボロ布と額の第三の目を見たらすぐ「閉」を押しましょう。',
     [ENTITY_KIND.REAL_MIMIC]: '近づいたときの顔や首の異変を見たらすぐ「閉」を押しましょう。',
     [ENTITY_KIND.REAL_WOMAN_MIMIC]: '近づいたときの口元や目の異変を見たらすぐ「閉」を押しましょう。'
 });
