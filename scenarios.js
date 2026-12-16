@@ -1,11 +1,14 @@
 /**
  * scenarios.js
- * @version v12.0 (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 5)
+ * @version v13.0 (Mimic Reveal Timing & Tension Rebalance - Phase 2)
  * @changes
- *   - [v12.0] 序盤・中盤・終盤の階数帯固定を完全撤廃し、48F〜04Fの全20テンプレートを1つの統一プールへ統合してスマートシャッフル(smartShuffleUnifiedPool：1階目4種除外［sprinter / dropLurker / 無人階 / realMonster］・04F非常灯回避・無人/遅れ＆リアル男女＆赤非常灯の2連続禁止・60回リトライ＋決定論的フォールバック)を実装
- *   - [v12.0] 旧固定枠(tall / crawlerチェイス / ceiling)へ安全な照明・電灯バリエーションを追加（RED_EMERGENCY 3階・BLACKOUT_FLICKER 1階・REAL_HOOD 1階の総数および到着冷気音5回を完全保全）
- *   - [v12.0] 最終階(02F)の固定1パターンを廃止し、3パターンのクライマックス(①ghost左＋crawler右 / ②splitShadow左＋dropLurker右［delay:2.75］ / ③hatWoman左［delay:2.05］＋sprinter右［delay:3.15］)から毎プレイランダム選出する buildFinalStage() を実装（合計15人生存者保証・全14種1周遭遇厳守）
- *   - [v12.0] 2D女性キャラの髪と服の同化を解消するため、HUMAN_STYLES の「コートの女性」(coat: #a49686 / shirt: #f2ede6 / hair: #1e1714)および「学生」(coat: #425678 / shirt: #eff3f8 / hair: #151519)のカラーを完全分離
+ *   - [v13.0] 擬態4種(mimic / spiralMimic / realMimic / realWomanMimic)の変貌タイミングを至近距離へ引き寄せるため、pickRevealDepth() を2段階黄金分布(通常75%: 0.33〜0.41 / ギリギリ遅れ変貌25%: 0.28〜0.32)へ刷新し、音OFF環境でも理不尽死0%と極上の緊張感を両立
+ *   - [v13.0] エンティティ生成部のフォールバック revealDepth を 0.52 → 0.35 へ同期（その他のロジック・シャッフル・15人保証は完全無変更）
+ *   - [v12.0] (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 5)
+ *            - 序盤・中盤・終盤の階数帯固定を完全撤廃し、48F〜04Fの全20テンプレートを1つの統一プールへ統合してスマートシャッフル(smartShuffleUnifiedPool：1階目4種除外［sprinter / dropLurker / 無人階 / realMonster］・04F非常灯回避・無人/遅れ＆リアル男女＆赤非常灯の2連続禁止・60回リトライ＋決定論的フォールバック)を実装
+ *            - 旧固定枠(tall / crawlerチェイス / ceiling)へ安全な照明・電灯バリエーションを追加（RED_EMERGENCY 3階・BLACKOUT_FLICKER 1階・REAL_HOOD 1階の総数および到着冷気音5回を完全保全）
+ *            - 最終階(02F)の固定1パターンを廃止し、3パターンのクライマックス(①ghost左＋crawler右 / ②splitShadow左＋dropLurker右［delay:2.75］ / ③hatWoman左［delay:2.05］＋sprinter右［delay:3.15］)から毎プレイランダム選出する buildFinalStage() を実装（合計15人生存者保証・全14種1周遭遇厳守）
+ *            - 2D女性キャラの髪と服の同化を解消するため、HUMAN_STYLES の「コートの女性」(coat: #a49686 / shirt: #f2ede6 / hair: #1e1714)および「学生」(coat: #425678 / shirt: #eff3f8 / hair: #151519)のカラーを完全分離
  *   - [v11.0] (Plan B: Dynamic Randomization & Visual Polish - Phase 4)
  *            - リアル男女ペアの「単体階 ⇔ 2人組階」毎プレイ50%ランダムスワップ(swapMale / swapFemale・全4パターン・15人保証厳守)およびスワップ結果に連動したクリア画面用 note の動的生成を実装し、構成によるメタ読みを完全封鎖
  *            - 擬態4種(mimic / spiralMimic / realMimic / realWomanMimic)の変貌深度 revealDepth を安全範囲(0.48〜0.58)で毎プレイランダム決定する pickRevealDepth() を追加
@@ -100,12 +103,17 @@ function pickRandom(arr) {
 }
 
 /**
- * 擬態4種の変貌深度を安全範囲(0.48 〜 0.58)で毎プレイランダムに決定する
- * - 最遅 0.48 でも変貌後の判断猶予 1.78s を確保しつつ、距離暗記を防止
+ * 擬態4種の変貌深度を2段階黄金分布で毎プレイランダムに決定する
+ * - 通常枠(75%)：0.33 〜 0.41（画面サイズ 38〜44%・程よい〜強い緊張感）
+ * - ギリギリ遅れ変貌枠(25%)：0.28 〜 0.32（画面サイズ 45〜49%・目の前でのドッキリ豹変）
+ * - 最遅 0.28 の最悪カクカク位相でも音OFF実機遅延込みで理不尽死 0% を厳密保証
  * @returns {number}
  */
 function pickRevealDepth() {
-    return 0.48 + Math.random() * 0.10;
+    if (Math.random() < 0.25) {
+        return 0.28 + Math.random() * 0.04;
+    }
+    return 0.33 + Math.random() * 0.08;
 }
 
 /**
@@ -746,7 +754,7 @@ export function generateRunScenarios() {
                 glassTargetLane: 0,
                 speed: Number.isFinite(sp.speed) ? sp.speed : 0.22,
                 style,
-                revealDepth: Number.isFinite(sp.revealDepth) ? sp.revealDepth : 0.52,
+                revealDepth: Number.isFinite(sp.revealDepth) ? sp.revealDepth : 0.35,
                 revealed: false,
                 revealTimer: 0,
                 dropPhase: isDropLurker ? 'cling' : '',

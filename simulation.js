@@ -1,10 +1,13 @@
 /**
  * simulation.js
- * @version v10.0 (Real Woman & Real Woman Mimic Pair - Phase 6)
+ * @version v13.0 (Mimic Reveal Timing & Tension Rebalance - Phase 3)
  * @changes
- *   - [v10.0] isMimicKind() へ ENTITY_KIND.REAL_WOMAN_MIMIC を追加（shouldPlayArrivalChill() の擬態系除外および変貌後 isBreathCloseKind() へ自動連動）し、変貌時は playTransformHorror を鳴らさず audioExtra.playRealWomanMorph(0, pan) を単独再生(0ms重複衝突防止)かつ revealTimer: 0.30s で制御するよう分岐
- *   - [v10.0] updateEntities() の足音マップへ ENTITY_KIND.REAL_WOMAN → ENTITY_KIND.HUMAN を追加(変貌前 REAL_WOMAN_MIMIC と完全同一の靴音へ統一)し、変貌後 ENTITY_KIND.REAL_WOMAN_MIMIC を無音接近(足音除外)へ追加
- *   - [v10.0] triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_WOMAN_SMILE(0.96s無音カット同期・shakeTime: 0.96 / shakeMagnitude: 11)のシェイク強度連携を追加
+ *   - [v13.0] 擬態4種(mimic / spiralMimic / realMimic / realWomanMimic)の至近距離変貌に合わせて、変貌タメ revealTimer を 0.24s(POST_CLOSE中は0s・さらにCLOSING→POST_CLOSE遷移時の残留revealTimerも即0クリアするガードを追加)、変貌後速度 ent.speed を 0.25 → 0.27、変貌時シェイク shakeMagnitude を 5 → 6.5 へ最適化
+ *   - [v13.0] 至近距離変貌時の 0ms 音響衝突を防止するため、isBreathCloseKind() から擬態4種を除外し、変貌直後に worldState.heartbeatTimer = Math.max(worldState.heartbeatTimer, 0.24) で心拍音を遅延分離（その他の進行・判定・音響ロジックは完全無変更）
+ *   - [v10.0] (Real Woman & Real Woman Mimic Pair - Phase 6)
+ *            - isMimicKind() へ ENTITY_KIND.REAL_WOMAN_MIMIC を追加（shouldPlayArrivalChill() の擬態系除外および変貌後 isBreathCloseKind() へ自動連動）し、変貌時は playTransformHorror を鳴らさず audioExtra.playRealWomanMorph(0, pan) を単独再生(0ms重複衝突防止)かつ revealTimer: 0.30s で制御するよう分岐
+ *            - updateEntities() の足音マップへ ENTITY_KIND.REAL_WOMAN → ENTITY_KIND.HUMAN を追加(変貌前 REAL_WOMAN_MIMIC と完全同一の靴音へ統一)し、変貌後 ENTITY_KIND.REAL_WOMAN_MIMIC を無音接近(足音除外)へ追加
+ *            - triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_WOMAN_SMILE(0.96s無音カット同期・shakeTime: 0.96 / shakeMagnitude: 11)のシェイク強度連携を追加
  *   - [v9.0] (Plan 1: Horror Audio & Balance Polish - Phase 4)
  *            - playGlassScratch() の発火対象を窓に手・体を近づける3種(ENTITY_KIND.REAL_MONSTER / ENTITY_KIND.REAL_HOOD / ENTITY_KIND.TALL)限定へ絞り込み(isGlassScratchKind 追加・1周8回→3回)
  *            - playBreathClose() の発火深度を depth <= 0.34 → 0.42 へ調整し、変貌音との衝突を避けつつ至近距離の息遣い発火機会を適正化
@@ -153,7 +156,7 @@ function shouldPlayArrivalChill(scenario) {
 
 /**
  * 至近距離1回限り息遣い音（playBreathClose）の対象エンティティかを判定する
- * - 口・喉があり接近息遣いが映える系統（固有音4種と重複しない対象のみ）
+ * - 口・喉があり接近息遣いが映える系統（固有音4種および至近距離変貌音を持つ擬態4種とは重複させない）
  * @param {object} ent
  * @returns {boolean}
  */
@@ -165,9 +168,6 @@ function isBreathCloseKind(ent) {
     }
     if (k === ENTITY_KIND.DROP_LURKER) {
         return ent.dropPhase === 'rush';
-    }
-    if (isMimicKind(k)) {
-        return Boolean(ent.revealed);
     }
     return false;
 }
@@ -507,7 +507,7 @@ function onDoorFullyClosed() {
 /**
  * POST_CLOSE の終了条件をハイブリッド判定する（GCゼロ・到達前発車＆無限待機を完全防止）
  * - ハード上限(2.20s)到達時は無条件に終了
- * - 接近中(depth < 0.62)の個体が残っている間は到達を待機
+ * - 接近中(depth < 0.66)の個体が残っている間は到達を待機
  * - 全接近個体が到達済みなら、最終到達個体の観察余韻(0.70s)と最低待機時間(postCloseDuration)の両方を満たした時点で終了
  * @param {object|null} sc
  * @returns {boolean}
@@ -891,13 +891,14 @@ function updateEntities(sc, dt) {
             continue;
         }
 
-        // 擬態系（mimic / spiralMimic / realMimic / realWomanMimic）が近づいて正体を現す瞬間
+        // 擬態系（mimic / spiralMimic / realMimic / realWomanMimic）が至近距離で正体を現す瞬間
         if (isMimicKind(ent.kind) && !ent.revealed && ent.depth <= ent.revealDepth) {
             ent.revealed = true;
             const isRealMimic = (ent.kind === ENTITY_KIND.REAL_MIMIC);
             const isRealWomanMimic = (ent.kind === ENTITY_KIND.REAL_WOMAN_MIMIC);
-            ent.revealTimer = (isRealMimic || isRealWomanMimic) ? 0.30 : 0.28; // 首折れ／顎外れ／口裂け／渦開きの視認用タメ
-            ent.speed = 0.25;                                                  // 変貌後も確実に「閉」で間に合う適正スピード
+            // POST_CLOSE 中は立ち止まらずそのままガラスへ直行させ観察余韻を確保
+            ent.revealTimer = (worldState.state === GAME_STATE.POST_CLOSE) ? 0 : 0.24;
+            ent.speed = 0.27;
             ent.glitchTimer = 0.35;
             if (worldState.state !== GAME_STATE.POST_CLOSE) {
                 if (isRealMimic) {
@@ -912,8 +913,10 @@ function updateEntities(sc, dt) {
                         audioEngine.playVoidDrone(clamp(1 - ent.depth, 0.2, 1), 0.12, pan);
                     }
                 }
+                // 変貌音アタックと心拍音の0ms重複衝突を分離
+                worldState.heartbeatTimer = Math.max(worldState.heartbeatTimer, 0.24);
                 worldState.shakeTime = 0.20;
-                worldState.shakeMagnitude = 5;
+                worldState.shakeMagnitude = 6.5;
             }
         }
 
@@ -926,6 +929,11 @@ function updateEntities(sc, dt) {
             ent.glitchTimer = Math.max(0, ent.glitchTimer - dt);
         }
 
+        // POST_CLOSE 突入時に残留していた変貌タメは即解除し、ガラス到達・観察余韻を圧迫しない
+        if (worldState.state === GAME_STATE.POST_CLOSE && ent.revealTimer > 0) {
+            ent.revealTimer = 0;
+        }
+
         // 移動処理
         if (ent.revealTimer > 0) {
             ent.revealTimer = Math.max(0, ent.revealTimer - dt);
@@ -936,7 +944,7 @@ function updateEntities(sc, dt) {
                 speedMult = ((((worldState.openElapsed * 12) | 0) % 3) === 0) ? 0.55 : 1.22;
             }
             let effectiveSpeed = ent.speed * speedMult;
-            // 扉を閉めた直後、すぐ外にいる相手(depth < 0.62)は確実にガラス前へ到達させる
+            // 扉を閉めた直後、すぐ外にいる相手(depth < 0.66)は確実にガラス前へ到達させる
             if (worldState.state === GAME_STATE.POST_CLOSE && ent.depth < TIMING.POST_CLOSE_APPROACH_DEPTH) {
                 const isStareMonster = ent.isMonster && ent.glassBehavior === GLASS_BEHAVIOR.STARE;
                 if (isStareMonster) {

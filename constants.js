@@ -1,8 +1,10 @@
 /**
  * constants.js
- * @version v12.0 (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 1)
+ * @version v13.0 (Mimic Reveal Timing & Tension Rebalance - Phase 1)
  * @changes
- *   - [v12.0] キャッシュバージョン MODULE_VER を '12' へ更新
+ *   - [v13.0] キャッシュバージョン MODULE_VER を '13' へ更新
+ *   - [v12.0] (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '12' へ更新
  *   - [v11.0] (Plan B: Dynamic Randomization & Visual Polish - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '11' へ更新
  *            - 実機動画フィードバック対応として TIMING.POST_CLOSE_APPROACH_DEPTH を 0.62 → 0.66 へ微調整し、背の高い化け物(tall)等の早閉め時における素通り感を解消
@@ -49,7 +51,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '12';
+export const MODULE_VER = '13';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
