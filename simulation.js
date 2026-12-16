@@ -1,10 +1,14 @@
 /**
  * simulation.js
- * @version v9.0 (Plan 1: Horror Audio & Balance Polish - Phase 4)
+ * @version v10.0 (Real Woman & Real Woman Mimic Pair - Phase 6)
  * @changes
- *   - [v9.0] playGlassScratch() の発火対象を窓に手・体を近づける3種(ENTITY_KIND.REAL_MONSTER / ENTITY_KIND.REAL_HOOD / ENTITY_KIND.TALL)限定へ絞り込み(isGlassScratchKind 追加・1周8回→3回)
- *   - [v9.0] playBreathClose() の発火深度を depth <= 0.34 → 0.42 へ調整し、変貌音との衝突を避けつつ至近距離の息遣い発火機会を適正化
- *   - [v9.0] onEntityHitGlass() にて ENTITY_KIND.REAL_MIMIC ガラス激突時のヒビ高さ baseOffsetY を 0.48(顔ど真ん中)へ同期
+ *   - [v10.0] isMimicKind() へ ENTITY_KIND.REAL_WOMAN_MIMIC を追加（shouldPlayArrivalChill() の擬態系除外および変貌後 isBreathCloseKind() へ自動連動）し、変貌時は playTransformHorror を鳴らさず audioExtra.playRealWomanMorph(0, pan) を単独再生(0ms重複衝突防止)かつ revealTimer: 0.30s で制御するよう分岐
+ *   - [v10.0] updateEntities() の足音マップへ ENTITY_KIND.REAL_WOMAN → ENTITY_KIND.HUMAN を追加(変貌前 REAL_WOMAN_MIMIC と完全同一の靴音へ統一)し、変貌後 ENTITY_KIND.REAL_WOMAN_MIMIC を無音接近(足音除外)へ追加
+ *   - [v10.0] triggerJumpscare() へ専用ジャンプスケア JUMPSCARE_STYLE.REAL_WOMAN_SMILE(0.96s無音カット同期・shakeTime: 0.96 / shakeMagnitude: 11)のシェイク強度連携を追加
+ *   - [v9.0] (Plan 1: Horror Audio & Balance Polish - Phase 4)
+ *            - playGlassScratch() の発火対象を窓に手・体を近づける3種(ENTITY_KIND.REAL_MONSTER / ENTITY_KIND.REAL_HOOD / ENTITY_KIND.TALL)限定へ絞り込み(isGlassScratchKind 追加・1周8回→3回)
+ *            - playBreathClose() の発火深度を depth <= 0.34 → 0.42 へ調整し、変貌音との衝突を避けつつ至近距離の息遣い発火機会を適正化
+ *            - onEntityHitGlass() にて ENTITY_KIND.REAL_MIMIC ガラス激突時のヒビ高さ baseOffsetY を 0.48(顔ど真ん中)へ同期
  *   - [v8.0] (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 4)
  *            - 要所ホラー効果音モジュール(audio_horror.js)を import.meta.url クエリ自動伝播(_Q)の Promise.all 並列ロードへ追加し、startNewRun() にてクールダウン＆移動軋みフラグを安全リセット
  *            - 6箇所の厳密ガード付きピンポイント恐怖音発火制御を追加：
@@ -115,13 +119,14 @@ function isMimicKind(kind) {
     return (
         kind === ENTITY_KIND.MIMIC ||
         kind === ENTITY_KIND.SPIRAL_MIMIC ||
-        kind === ENTITY_KIND.REAL_MIMIC
+        kind === ENTITY_KIND.REAL_MIMIC ||
+        kind === ENTITY_KIND.REAL_WOMAN_MIMIC
     );
 }
 
 /**
  * 到着時の冷気残響音（playArrivalChill）を鳴らすべき危険フロアかを判定する
- * - 擬態系（mimic / spiralMimic / realMimic）が含まれる階は心理戦ネタバレ防止のため完全除外
+ * - 擬態系（mimic / spiralMimic / realMimic / realWomanMimic）が含まれる階は心理戦ネタバレ防止のため完全除外
  * - 視覚的に異常が確定している非常灯・暗闇点滅・布フード単体階のみ対象
  * @param {object|null} scenario
  * @returns {boolean}
@@ -148,7 +153,7 @@ function shouldPlayArrivalChill(scenario) {
 
 /**
  * 至近距離1回限り息遣い音（playBreathClose）の対象エンティティかを判定する
- * - 口・喉があり接近息遣いが映える7種（固有音4種と重複しない対象のみ）
+ * - 口・喉があり接近息遣いが映える系統（固有音4種と重複しない対象のみ）
  * @param {object} ent
  * @returns {boolean}
  */
@@ -395,7 +400,7 @@ function arriveAtFloor() {
 }
 
 /**
- * 化け物がエレベーター内へ侵入した瞬間の11系統ジャンプスケア開始
+ * 化け物がエレベーター内へ侵入した瞬間の12系統ジャンプスケア開始
  * @param {object} entity
  */
 function triggerJumpscare(entity) {
@@ -432,6 +437,9 @@ function triggerJumpscare(entity) {
     } else if (style === JUMPSCARE_STYLE.REAL_JAW_SPLIT) {
         worldState.shakeTime = 0.94;
         worldState.shakeMagnitude = 13;
+    } else if (style === JUMPSCARE_STYLE.REAL_WOMAN_SMILE) {
+        worldState.shakeTime = 0.96;
+        worldState.shakeMagnitude = 11;
     } else if (style === JUMPSCARE_STYLE.CEILING_DROP) {
         worldState.shakeTime = 1.05;
         worldState.shakeMagnitude = 18;
@@ -489,7 +497,7 @@ function onDoorFullyClosed() {
     if (alreadyHit) {
         worldState.postCloseDuration = TIMING.POST_CLOSE_ALREADY_HIT_SEC;
     } else if (hasApproaching) {
-        // 接近中の相手がいる場合はハイブリッド判定（到達後 0.70s 観察余韻／ハード上限 1.95s）
+        // 接近中の相手がいる場合はハイブリッド判定（到達後 0.70s 観察余韻／ハード上限 2.20s）
         worldState.postCloseDuration = TIMING.POST_CLOSE_MIN_SEC;
     } else {
         worldState.postCloseDuration = TIMING.POST_CLOSE_DEFAULT_SEC;
@@ -498,7 +506,7 @@ function onDoorFullyClosed() {
 
 /**
  * POST_CLOSE の終了条件をハイブリッド判定する（GCゼロ・到達前発車＆無限待機を完全防止）
- * - ハード上限(1.95s)到達時は無条件に終了
+ * - ハード上限(2.20s)到達時は無条件に終了
  * - 接近中(depth < 0.62)の個体が残っている間は到達を待機
  * - 全接近個体が到達済みなら、最終到達個体の観察余韻(0.70s)と最低待機時間(postCloseDuration)の両方を満たした時点で終了
  * @param {object|null} sc
@@ -883,17 +891,21 @@ function updateEntities(sc, dt) {
             continue;
         }
 
-        // 擬態系（mimic / spiralMimic / realMimic）が近づいて正体を現す瞬間
+        // 擬態系（mimic / spiralMimic / realMimic / realWomanMimic）が近づいて正体を現す瞬間
         if (isMimicKind(ent.kind) && !ent.revealed && ent.depth <= ent.revealDepth) {
             ent.revealed = true;
             const isRealMimic = (ent.kind === ENTITY_KIND.REAL_MIMIC);
-            ent.revealTimer = isRealMimic ? 0.30 : 0.28; // 首折れ／顎外れ／渦開きの視認用タメ
-            ent.speed = 0.25;                            // 変貌後も確実に「閉」で間に合う適正スピード
+            const isRealWomanMimic = (ent.kind === ENTITY_KIND.REAL_WOMAN_MIMIC);
+            ent.revealTimer = (isRealMimic || isRealWomanMimic) ? 0.30 : 0.28; // 首折れ／顎外れ／口裂け／渦開きの視認用タメ
+            ent.speed = 0.25;                                                  // 変貌後も確実に「閉」で間に合う適正スピード
             ent.glitchTimer = 0.35;
             if (worldState.state !== GAME_STATE.POST_CLOSE) {
                 if (isRealMimic) {
                     // 0ms重複衝突防止のため REAL_MIMIC は専用変貌音を単独再生
                     audioExtra.playRealMimicMorph(0, pan);
+                } else if (isRealWomanMimic) {
+                    // 0ms重複衝突防止のため REAL_WOMAN_MIMIC は専用変貌音を単独再生
+                    audioExtra.playRealWomanMorph(0, pan);
                 } else {
                     audioEngine.playTransformHorror(0);
                     if (ent.kind === ENTITY_KIND.SPIRAL_MIMIC) {
@@ -951,7 +963,7 @@ function updateEntities(sc, dt) {
         const proximity = clamp(1 - ent.depth, 0, 1);
         const postCloseAtten = (worldState.state === GAME_STATE.POST_CLOSE) ? 0.5 : 1.0;
 
-        // 至近距離1回限り息遣い音（扉開放中 ＆ 口喉系7種限定 ＆ depth <= 0.42）
+        // 至近距離1回限り息遣い音（扉開放中 ＆ 口喉系限定 ＆ depth <= 0.42）
         if (
             !ent.closeCuePlayed &&
             ent.depth <= 0.42 &&
@@ -995,7 +1007,7 @@ function updateEntities(sc, dt) {
             }
         }
 
-        // 足音生成（左右ステレオパン付き・sprinter専用連続ダッシュ足音・浮遊/無音系 ghost / splitShadow / realMonster / realHood は無音）
+        // 足音生成（左右ステレオパン付き・sprinter専用連続ダッシュ足音・浮遊/無音系 ghost / splitShadow / realMonster / realHood / 変貌後 realWomanMimic は無音）
         let stepRate = 7.5;
         if (ent.kind === ENTITY_KIND.SPRINTER) {
             stepRate = 14.5;
@@ -1014,6 +1026,7 @@ function updateEntities(sc, dt) {
                 let soundKind = ent.kind;
                 if (
                     ent.kind === ENTITY_KIND.REAL_HUMAN ||
+                    ent.kind === ENTITY_KIND.REAL_WOMAN ||
                     (isMimicKind(ent.kind) && !ent.revealed)
                 ) {
                     soundKind = ENTITY_KIND.HUMAN;
@@ -1024,7 +1037,8 @@ function updateEntities(sc, dt) {
                     soundKind !== ENTITY_KIND.GHOST &&
                     soundKind !== ENTITY_KIND.SPLIT_SHADOW &&
                     soundKind !== ENTITY_KIND.REAL_MONSTER &&
-                    soundKind !== ENTITY_KIND.REAL_HOOD
+                    soundKind !== ENTITY_KIND.REAL_HOOD &&
+                    soundKind !== ENTITY_KIND.REAL_WOMAN_MIMIC
                 ) {
                     audioEngine.playFootstep(soundKind, proximity * postCloseAtten, 0, pan);
                 }
