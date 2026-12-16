@@ -1,11 +1,14 @@
 /**
  * audio_horror.js
- * @version v8.0 (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 2)
+ * @version v9.0 (Plan 1: Horror Audio & Balance Polish - Phase 2)
  * @changes
- *   - [v8.0] 基本の静けさを保ったまま要所要所で背筋が凍るピンポイント恐怖効果音を提供する独立モジュールを新規作成
- *   - [v8.0] import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v8.0] 2層優先度クールダウン制御(低優先の環境予兆はグローバル最小間隔 450ms ＋ 個別 1800ms、高優先の瞬間リアクションは個別 1800ms ＋ 同優先 120ms 衝突防止)およびリトライ用リセット関数 resetHorrorAudioCooldowns() を実装
- *   - [v8.0] 控えめ音量上限(0.055〜0.13)で6種の要所恐怖効果音(playCableGroan / playArrivalChill / playFarKnock / playBreathClose / playGlassScratch / playSubSilenceDrop)を実装（audioEngine._getExtraPlayContext() 共用・onended完全解放・循環参照ゼロ）
+ *   - [v9.0] 実機動画フィードバック対応として playGlassScratch() の純音サイン波レイヤー(電子音感)を完全撤廃し、二重バンドパスノイズによる乾いたリアルなガラス爪擦れ擦過音へ刷新
+ *   - [v9.0] playCableGroan() のフィルタ帯域を 680Hz → 440Hz(filterQ: 3.0 / gain: 0.11) へ調整し、階移動モーター音(175Hz LPF)との周波数分離を改善（その他の音種・クールダウン制御は無変更）
+ *   - [v8.0] (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 2)
+ *            - 基本の静けさを保ったまま要所要所で背筋が凍るピンポイント恐怖効果音を提供する独立モジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - 2層優先度クールダウン制御(低優先の環境予兆はグローバル最小間隔 450ms ＋ 個別 1800ms、高優先の瞬間リアクションは個別 1800ms ＋ 同優先 120ms 衝突防止)およびリトライ用リセット関数 resetHorrorAudioCooldowns() を実装
+ *            - 控えめ音量上限(0.055〜0.13)で6種の要所恐怖効果音(playCableGroan / playArrivalChill / playFarKnock / playBreathClose / playGlassScratch / playSubSilenceDrop)を実装（audioEngine._getExtraPlayContext() 共用・onended完全解放・循環参照ゼロ）
  *
  * 責務：要所要所でピンポイント発火する控えめ音量の恐怖演出効果音6種のリアルタイム波形合成とクールダウン管理
  *       ※Tier 1拡張モジュールとして constants.js / audio.js のみ参照し、マスターLPF・コンプレッサー・音デフォルトOFF・復帰ハード初期化を100%継承
@@ -37,16 +40,16 @@ const HORROR_COOLDOWN = Object.freeze({
 });
 
 export const HORROR_SOUND_RECIPES = Object.freeze({
-    /** 1. 階移動中の鉄索・シャフトの低い軋み（ギィィ…キィ… / 3階差移動内で完結） */
+    /** 1. 階移動中の鉄索・シャフトの低い軋み（ギィィ…キィ… / モーター音175Hzから周波数分離） */
     cableGroan: Object.freeze({
         freq1Start: 138,
         freq1End: 96,
         freq2Start: 212,
         freq2End: 154,
-        filterStartHz: 420,
-        filterEndHz: 270,
-        filterQ: 4.2,
-        gain: 0.085,
+        filterStartHz: 680,
+        filterEndHz: 440,
+        filterQ: 3.0,
+        gain: 0.11,
         scrapeHz: 940,
         scrapeQ: 3.2,
         scrapeGain: 0.032,
@@ -96,16 +99,17 @@ export const HORROR_SOUND_RECIPES = Object.freeze({
         dur: 0.46
     }),
 
-    /** 5. ガラス越し見守り時の微かな爪擦れ（キィ…ッ / 耳障りゼロの超低ゲイン狭帯域） */
+    /** 5. ガラス越し見守り時の微かな爪擦れ（ジリッ…サァッ… / 純音ゼロ・二重バンドパスノイズ） */
     glassScratch: Object.freeze({
-        startHz: 1650,
-        endHz: 1320,
-        q: 4.5,
-        gain: 0.055,
-        sineStartHz: 1640,
-        sineEndHz: 1310,
-        sineGain: 0.018,
-        dur: 0.19
+        band1StartHz: 1480,
+        band1EndHz: 1120,
+        band1Q: 3.4,
+        band1Gain: 0.068,
+        band2StartHz: 2280,
+        band2EndHz: 1820,
+        band2Q: 3.8,
+        band2Gain: 0.036,
+        dur: 0.21
     }),
 
     /** 6. 最後球切れ時の静寂沈み込み音（球切れパチッ音の +0.06s 後想定・柔らかなサブベース下降） */
@@ -206,7 +210,7 @@ export function playCableGroan(delaySec = 0, pan = 0) {
     try {
         const { dest, panner } = createPanBus(pan);
 
-        // レイヤー1：金属ワイヤーの低い撓み共鳴（鋸歯波＋三角波デチューン＋狭帯域バンドパス）
+        // レイヤー1：金属ワイヤーの低い撓み共鳴（鋸歯波＋三角波デチューン＋680→440Hzバンドパス）
         const osc1 = ctx.createOscillator();
         const osc2 = ctx.createOscillator();
         const filter = ctx.createBiquadFilter();
@@ -531,13 +535,13 @@ export function playBreathClose(delaySec = 0, pan = 0) {
  */
 
 /**
- * 閉まった強化ガラス窓を爪先でほんの一瞬だけ撫でる微細な擦過音（1650→1320Hz / gain 0.055）
+ * 閉まった強化ガラス窓を爪先・指先でほんの一瞬だけかすめる微細な擦過音（ジリッ…サァッ… / 純音ゼロ・二重バンドパスノイズ）
  * @param {number} [delaySec=0]
  * @param {number} [pan=0]
  */
 export function playGlassScratch(delaySec = 0, pan = 0) {
     const extra = audioEngine._getExtraPlayContext();
-    if (!extra) return;
+    if (!extra || !extra.noiseBuffer) return;
     if (!acquireHorrorSlot('glassScratch', true)) return;
 
     const { ctx, noiseBuffer, createPanBus, safeDisconnectAll, safeExpVal } = extra;
@@ -547,45 +551,44 @@ export function playGlassScratch(delaySec = 0, pan = 0) {
     try {
         const { dest, panner } = createPanBus(pan);
 
-        // レイヤー1：耳障りにならない狭帯域の微細ガラス擦過ノイズ
-        if (noiseBuffer) {
-            const nSrc = ctx.createBufferSource();
-            nSrc.buffer = noiseBuffer;
-            const nFilter = ctx.createBiquadFilter();
-            nFilter.type = 'bandpass';
-            nFilter.frequency.setValueAtTime(r.startHz, t0);
-            nFilter.frequency.exponentialRampToValueAtTime(r.endHz, t0 + r.dur);
-            nFilter.Q.value = r.q;
+        // 純音サイン波を使わず、二重バンドパスノイズのみで乾いた爪・指のガラス擦過音を合成
+        const nSrc = ctx.createBufferSource();
+        nSrc.buffer = noiseBuffer;
 
-            const nGain = ctx.createGain();
-            nGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
-            nGain.gain.linearRampToValueAtTime(safeExpVal(r.gain), t0 + 0.035);
-            nGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+        // 帯域1：指先・爪の乾いた擦過ボディ（1480 → 1120Hz）
+        const f1 = ctx.createBiquadFilter();
+        f1.type = 'bandpass';
+        f1.frequency.setValueAtTime(r.band1StartHz, t0);
+        f1.frequency.exponentialRampToValueAtTime(r.band1EndHz, t0 + r.dur);
+        f1.Q.value = r.band1Q;
 
-            nSrc.connect(nFilter);
-            nFilter.connect(nGain);
-            nGain.connect(dest);
-            nSrc.onended = () => safeDisconnectAll([nSrc, nFilter, nGain, panner]);
-            nSrc.start(t0);
-            nSrc.stop(t0 + r.dur + 0.02);
-        }
+        const g1 = ctx.createGain();
+        g1.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+        g1.gain.linearRampToValueAtTime(safeExpVal(r.band1Gain), t0 + 0.032);
+        g1.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
 
-        // レイヤー2：爪先がガラスに引っかかる極微弱な正弦波倍音スウィープ
-        const sOsc = ctx.createOscillator();
-        const sGain = ctx.createGain();
-        sOsc.type = 'sine';
-        sOsc.frequency.setValueAtTime(r.sineStartHz, t0);
-        sOsc.frequency.exponentialRampToValueAtTime(r.sineEndHz, t0 + r.dur);
+        // 帯域2：ガラス表面をかすめる極細高域テクスチャ（2280 → 1820Hz）
+        const f2 = ctx.createBiquadFilter();
+        f2.type = 'bandpass';
+        f2.frequency.setValueAtTime(r.band2StartHz, t0);
+        f2.frequency.exponentialRampToValueAtTime(r.band2EndHz, t0 + r.dur * 0.86);
+        f2.Q.value = r.band2Q;
 
-        sGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
-        sGain.gain.linearRampToValueAtTime(safeExpVal(r.sineGain), t0 + 0.03);
-        sGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur);
+        const g2 = ctx.createGain();
+        g2.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+        g2.gain.linearRampToValueAtTime(safeExpVal(r.band2Gain), t0 + 0.024);
+        g2.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.dur * 0.88);
 
-        sOsc.connect(sGain);
-        sGain.connect(dest);
-        sOsc.onended = () => safeDisconnectAll([sOsc, sGain, noiseBuffer ? null : panner]);
-        sOsc.start(t0);
-        sOsc.stop(t0 + r.dur + 0.02);
+        nSrc.connect(f1);
+        nSrc.connect(f2);
+        f1.connect(g1);
+        f2.connect(g2);
+        g1.connect(dest);
+        g2.connect(dest);
+
+        nSrc.onended = () => safeDisconnectAll([nSrc, f1, f2, g1, g2, panner]);
+        nSrc.start(t0);
+        nSrc.stop(t0 + r.dur + 0.02);
     } catch (_) {}
 }
 

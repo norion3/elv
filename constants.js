@@ -1,8 +1,11 @@
 /**
  * constants.js
- * @version v8.0 (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 1)
+ * @version v9.0 (Plan 1: Horror Audio & Balance Polish - Phase 1)
  * @changes
- *   - [v8.0] キャッシュバージョン MODULE_VER を '8' へ更新
+ *   - [v9.0] キャッシュバージョン MODULE_VER を '9' へ更新
+ *   - [v9.0] 実機動画フィードバック対応として TIMING.POST_CLOSE_HARD_MAX_SEC を 1.95 → 2.20 へ更新し、最終階(02F)2体時間差到達・realMonster・REAL_HUMAN 締め出し時の観察余韻切れを解消
+ *   - [v8.0] (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '8' へ更新
  *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '7' へ更新
  *            - リアル擬態(REAL_MIMIC: 人に化けた異質な化け物)およびプランA用の本物リアル人間(REAL_HUMAN)を ENTITY_KIND へ追加
@@ -37,7 +40,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '8';
+export const MODULE_VER = '9';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -66,7 +69,7 @@ export const TIMING = Object.freeze({
     POST_CLOSE_MAX_SEC: 1.45,
     POST_CLOSE_APPROACH_DEPTH: 0.62,
     POST_CLOSE_AFTER_HIT_SEC: 0.70,
-    POST_CLOSE_HARD_MAX_SEC: 1.95,
+    POST_CLOSE_HARD_MAX_SEC: 2.20,
 
     DROP_CLING_SEC: 0.65,
     DROP_FALL_SEC: 0.34,

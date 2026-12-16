@@ -1,10 +1,13 @@
 /**
  * scenarios.js
- * @version v8.0 (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 3)
+ * @version v9.0 (Plan 1: Horror Audio & Balance Polish - Phase 3)
  * @changes
- *   - [v8.0] v7.0 実機動画(00:18)で確認された中盤#12の 2D人間 × REAL_HUMAN 横並び衝突およびメタ読み漏れを解消するため、1人目を横ドア2D人間(leftMid/rightMid, delay: 0.45, speed: 0.23)、2人目を奥 REAL_HUMAN(source: 'far', delay: 0.90, speed: 0.20, lane: 0.0, forcedStyleIdx: 0)へ時間分離し不要フェイントを除去
- *   - [v8.0] 全エンティティへ要所ホラー音(audio_horror.js)の1回限り発火管理フラグ(closeCuePlayed: false / glassScratchPlayed: false)を追加
- *   - [v8.0] 静寂・遅れ階の3箇所(序盤#4: 0.95s / 無人#7: 2.95s / 終盤#19: 1.35s)へ遠方ノック定義(farKnock: { time, door, played })を追加
+ *   - [v9.0] 実機動画フィードバック対応として序盤#4・無人#7・終盤#19の doorFeints と farKnock の音響タイムライン衝突を完全解消（序盤#4: フェイント0.45s→farKnock 1.28s→人間1.65s ／ 無人#7: farKnock 1.55s・フェイント2 2.18s・フェイント3 3.05s ／ 終盤#19: farKnock 1.08s・フェイント2 1.48s・人間2.10s）
+ *   - [v9.0] 最終階(02F)の ghost(delay: 2.05→2.35, lane: -0.14→-0.18) と crawler(delay: 2.35→2.65) を視覚分離＆フェアな閉鎖猶予(1.605s)へ調整
+ *   - [v8.0] (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 3)
+ *            - v7.0 実機動画(00:18)で確認された中盤#12の 2D人間 × REAL_HUMAN 横並び衝突およびメタ読み漏れを解消するため、1人目を横ドア2D人間(leftMid/rightMid, delay: 0.45, speed: 0.23)、2人目を奥 REAL_HUMAN(source: 'far', delay: 0.90, speed: 0.20, lane: 0.0, forcedStyleIdx: 0)へ時間分離し不要フェイントを除去
+ *            - 全エンティティへ要所ホラー音(audio_horror.js)の1回限り発火管理フラグ(closeCuePlayed: false / glassScratchPlayed: false)を追加
+ *            - 静寂・遅れ階の3箇所(序盤#4: 0.95s / 無人#7: 2.95s / 終盤#19: 1.35s)へ遠方ノック定義(farKnock: { time, door, played })を追加
  *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 7)
  *            - isHuman 判定を (sp.kind === ENTITY_KIND.HUMAN || sp.kind === ENTITY_KIND.REAL_HUMAN) へ拡張し、本物リアル人間の正常救助および全20停車階・合計15人生存者保証を担保
  *            - 中盤#8をリアル擬態(ENTITY_KIND.REAL_MIMIC: 人に化けた異質な化け物／LIGHT_MODE.NORMAL ＋ ランダム ALL_ON/MID_DEAD・source: 'far'・delay: 0.25・speed: 0.19・revealDepth: 0.54)へ更新し、1周で全13種の化け物全員と遭遇できる構成へ拡張
@@ -206,18 +209,18 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.CRAWLER, source: 'far', delay: 2.15, speed: 0.25, lane: 0.08 }
             ]
         },
-        // 4: 誰もいないと思わせて逆側の空きドアがチラ開き→遠方ノック→奥の部屋から遅れて出る人間
+        // 4: 誰もいないと思わせて逆側の空きドアがチラ開き→静寂後の遠方ノック→奥の部屋から遅れて出る人間
         {
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.ALL_ON,
             note: '奥の部屋から遅れて出た人間',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: early4Door, delay: 1.35, speed: 0.22 }
+                { kind: ENTITY_KIND.HUMAN, source: early4Door, delay: 1.65, speed: 0.22 }
             ],
             doorFeints: [
-                { door: OPPOSITE_DOOR_MAP[early4Door], startTime: 0.55, holdSec: 0.35, peakOpen: 0.55, slam: true }
+                { door: OPPOSITE_DOOR_MAP[early4Door], startTime: 0.45, holdSec: 0.35, peakOpen: 0.55, slam: true }
             ],
-            farKnock: { time: 0.95, door: early4Door }
+            farKnock: { time: 1.28, door: early4Door }
         }
     ];
 
@@ -250,7 +253,7 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 1.35, speed: 0.23, lane: 0.14 }
             ]
         },
-        // 7: 誰もいないフェイク階（奥→中→手前のポルターガイスト開閉＋順次消灯＋静寂後の遠方ノック）
+        // 7: 誰もいないフェイク階（ポルターガイスト開閉＋順次消灯＋静寂の合間の遠方ノック）
         {
             lightMode: LIGHT_MODE.FLICKER,
             lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
@@ -258,10 +261,10 @@ export function generateRunScenarios() {
             spawns: [],
             doorFeints: [
                 { door: 'leftFar', startTime: 0.55, holdSec: 0.35, peakOpen: 0.65, slam: true },
-                { door: 'rightMid', startTime: 1.45, holdSec: 0.40, peakOpen: 0.72, slam: true },
-                { door: 'leftNear', startTime: 2.35, holdSec: 0.32, peakOpen: 0.58, slam: true }
+                { door: 'rightMid', startTime: 2.18, holdSec: 0.40, peakOpen: 0.72, slam: true },
+                { door: 'leftNear', startTime: 3.05, holdSec: 0.32, peakOpen: 0.58, slam: true }
             ],
-            farKnock: { time: 2.95, door: 'rightFar' }
+            farKnock: { time: 1.55, door: 'rightFar' }
         },
         // 8: リアルな普通の会社員に化け、近づいた瞬間に顎が裂けて豹変する化け物（リアル擬態）
         {
@@ -385,23 +388,23 @@ export function generateRunScenarios() {
                 { kind: ENTITY_KIND.REAL_MONSTER, source: 'far', delay: 0.25, speed: 0.18, lane: 0.0 }
             ]
         },
-        // 19: 奥消灯＋連続ノック風チラ開きフェイント＋遠方ノックの中、遅れて奥の部屋から出る人間
+        // 19: 奥消灯＋連続ノック風チラ開きフェイント＋静寂の合間の遠方ノック後、遅れて奥の部屋から出る人間
         {
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.FAR_OUT,
             note: '奥の部屋から遅れて出た人間',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: late19Door, delay: 1.65, speed: 0.23 }
+                { kind: ENTITY_KIND.HUMAN, source: late19Door, delay: 2.10, speed: 0.23 }
             ],
             doorFeints: [
                 { door: late19FeintDoor, startTime: 0.45, holdSec: 0.22, peakOpen: 0.44, slam: false },
-                { door: late19FeintDoor, startTime: 1.05, holdSec: 0.28, peakOpen: 0.62, slam: true }
+                { door: late19FeintDoor, startTime: 1.48, holdSec: 0.28, peakOpen: 0.62, slam: true }
             ],
-            farKnock: { time: 1.35, door: late19Door }
+            farKnock: { time: 1.08, door: late19Door }
         }
     ];
 
-    // 20: 最終階（2F）固定 — 最後の人間と2体の迫る化け物（左窓ghost／右窓crawlerを100%分離）
+    // 20: 最終階（2F）固定 — 最後の人間と2体の迫る化け物（左窓ghost／右窓crawlerを100%分離＋フェアな視覚・猶予調整）
     const finalCrawlerDoor = 'rightFar';
     const finalStage = {
         lightMode: LIGHT_MODE.RED_EMERGENCY,
@@ -409,8 +412,8 @@ export function generateRunScenarios() {
         note: '最後の人間と迫る化け物',
         spawns: [
             { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.26, lane: 0.0 },
-            { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.05, speed: 0.26, lane: -0.14 },
-            { kind: ENTITY_KIND.CRAWLER, source: finalCrawlerDoor, delay: 2.35, speed: 0.27 }
+            { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.35, speed: 0.26, lane: -0.18 },
+            { kind: ENTITY_KIND.CRAWLER, source: finalCrawlerDoor, delay: 2.65, speed: 0.27 }
         ],
         doorFeints: [
             { door: OPPOSITE_DOOR_MAP[finalCrawlerDoor], startTime: 1.35, holdSec: 0.30, peakOpen: 0.58, slam: true }

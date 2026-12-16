@@ -1,12 +1,14 @@
 /**
  * monster_real3.js
- * @version v7.0 (Plan A: Real Mimic & Real Human + realHood Polish - Phase 6)
+ * @version v9.0 (Plan 1: Horror Audio & Balance Polish - Phase 5)
  * @changes
- *   - [v7.0] リアル擬態(realMimic: 人に化けた異質な化け物)および本物リアル人間(realHuman)共用のハイブリッド描画・演出モジュールを新規作成
- *   - [v7.0] import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v7.0] デフォルトで monster_real3_art.js の高精細焼き込み2ポーズ(human / monster)を即時使用しつつ、GitHubルート直下に外部透過画像(asset_real_mimic_human.webp / asset_real_mimic_true.webp)が配置されていれば自動で切り替えるハイブリッド機構を実装（404・オフライン時も停止ゼロ）
- *   - [v7.0] 2D一般人と完全一致する体格スケール(unit = viewHeight * 0.68 * p.scale)、事前確保オフスクリーンCanvas(384x576px)での source-atop 環境光＆非常灯ティント馴染み合成（GCゼロ）、変貌前/本物人間の完全同一描画（メタ読み封鎖）、変貌時グリッチ演出、および変貌後のみ左右窓に応じた内側首傾き自動反転を実装
- *   - [v7.0] 専用ジャンプスケア演出 JUMPSCARE_STYLE.REAL_JAW_SPLIT（顎裂けゼロ距離ズームイン＋冷白スポット光＋監視カメラ砂嵐ノイズ＋0.94s無音カット暗転）を実装し、ENTITY_KIND.REAL_MIMIC / ENTITY_KIND.REAL_HUMAN とともに monsters.js へ自己登録
+ *   - [v9.0] 実機動画フィードバック対応として、本物リアル人間(realHuman)が誤って締め出された(hitGlass === true)ときのみガラス窓を必死にノックする上下左右の揺れ・傾き・伸縮を強め、「本物の人間を残してしまった」切なさを明確化（接近時の描画・歩調は完全無変更でメタ読み0%を厳守）
+ *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 6)
+ *            - リアル擬態(realMimic: 人に化けた異質な化け物)および本物リアル人間(realHuman)共用のハイブリッド描画・演出モジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - デフォルトで monster_real3_art.js の高精細焼き込み2ポーズ(human / monster)を即時使用しつつ、GitHubルート直下に外部透過画像(asset_real_mimic_human.webp / asset_real_mimic_true.webp)が配置されていれば自動で切り替えるハイブリッド機構を実装（404・オフライン時も停止ゼロ）
+ *            - 2D一般人と完全一致する体格スケール(unit = viewHeight * 0.68 * p.scale)、事前確保オフスクリーンCanvas(384x576px)での source-atop 環境光＆非常灯ティント馴染み合成（GCゼロ）、変貌前/本物人間の完全同一描画（メタ読み封鎖）、変貌時グリッチ演出、および変貌後のみ左右窓に応じた内側首傾き自動反転を実装
+ *            - 専用ジャンプスケア演出 JUMPSCARE_STYLE.REAL_JAW_SPLIT（顎裂けゼロ距離ズームイン＋冷白スポット光＋監視カメラ砂嵐ノイズ＋0.94s無音カット暗転）を実装し、ENTITY_KIND.REAL_MIMIC / ENTITY_KIND.REAL_HUMAN とともに monsters.js へ自己登録
  *
  * 責務：リアル擬態(realMimic)および本物リアル人間(realHuman)のハイブリッド画像管理・環境光合成描画・専用ジャンプスケア演出の提供
  *       ※Tier 2モジュールとして Tier 1(constants / world_state)および同層下位(monsters / monster_real3_art)のみ参照（循環参照ゼロ）
@@ -320,12 +322,13 @@ function drawRealPersonCommon(ctx, p, ent, vis, viewHeight, isMonsterForm) {
     let breathScaleY = 1.0;
 
     if (!isMonsterForm) {
-        // 変貌前サラリーマン ＆ 本物リアル人間（完全に同一挙動）
+        // 変貌前サラリーマン ＆ 本物リアル人間（接近時は完全に同一挙動）
         if (isHitGlass) {
-            // 早閉めされた本物人間が窓の外で必死に叩く動き
-            bounceY = Math.abs(Math.sin(ph * 1.3)) * unit * 0.016;
-            swayX = Math.sin(ph * 1.3) * unit * 0.010;
-            tiltRad = Math.sin(ph * 1.3) * 0.018;
+            // 早閉めされた本物リアル人間が窓の外で必死にガラスを叩き訴える動き
+            bounceY = Math.abs(Math.sin(ph * 1.8)) * unit * 0.032;
+            swayX = Math.sin(ph * 1.8) * unit * 0.022;
+            tiltRad = Math.sin(ph * 1.8) * 0.042;
+            breathScaleY = 1.0 + Math.abs(Math.sin(ph * 1.8)) * 0.016;
         } else {
             swayX = Math.sin(ph * 0.65) * unit * 0.018;
             bounceY = Math.abs(Math.sin(ph)) * unit * 0.032;

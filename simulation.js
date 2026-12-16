@@ -1,15 +1,19 @@
 /**
  * simulation.js
- * @version v8.0 (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 4)
+ * @version v9.0 (Plan 1: Horror Audio & Balance Polish - Phase 4)
  * @changes
- *   - [v8.0] 要所ホラー効果音モジュール(audio_horror.js)を import.meta.url クエリ自動伝播(_Q)の Promise.all 並列ロードへ追加し、startNewRun() にてクールダウン＆移動軋みフラグを安全リセット
- *   - [v8.0] 6箇所の厳密ガード付きピンポイント恐怖音発火制御を追加：
- *            ① MOVING 中は floorDiff >= 3 の中盤〜終盤節目階(idx 5/9/14/18)のみ movingElapsed >= 0.14s で audioHorror.playCableGroan を1回発火（到着ベル前 +240ms 余裕で終了）
- *            ② arriveAtFloor() にて擬態系(mimic / spiralMimic / realMimic)を完全除外した危険階(RED_EMERGENCY / BLACKOUT_FLICKER / REAL_HOOD)のみ +0.26s 遅延で audioHorror.playArrivalChill を発火
- *            ③ updateFarKnock() を追加し、対象3階(#4/#7/#19)の静寂タイミングで audioHorror.playFarKnock をステレオ定位発火
- *            ④ updateEntities() にて扉開放中(OPEN / OPENING)かつ口喉系7種(crawler / tall / ceiling / 着地後 dropLurker / 変貌後 mimic・spiralMimic・realMimic)が depth <= 0.34 到達時に1体1回限り audioHorror.playBreathClose を発火
- *            ⑤ updateEntities() にて停車・閉鎖観察中(POST_CLOSE / CLOSING)限定で stare 型化け物の hitGlassTime >= 0.36s 到達時に1体1回限り audioHorror.playGlassScratch を発火
- *            ⑥ updateFloorLamps() にて SEQUENTIAL_OUT 3本目消灯(lampIdx === 1)または PASS_OUT 手前消灯(lampIdx === 0)の +0.06s 後に audioHorror.playSubSilenceDrop を発火
+ *   - [v9.0] playGlassScratch() の発火対象を窓に手・体を近づける3種(ENTITY_KIND.REAL_MONSTER / ENTITY_KIND.REAL_HOOD / ENTITY_KIND.TALL)限定へ絞り込み(isGlassScratchKind 追加・1周8回→3回)
+ *   - [v9.0] playBreathClose() の発火深度を depth <= 0.34 → 0.42 へ調整し、変貌音との衝突を避けつつ至近距離の息遣い発火機会を適正化
+ *   - [v9.0] onEntityHitGlass() にて ENTITY_KIND.REAL_MIMIC ガラス激突時のヒビ高さ baseOffsetY を 0.48(顔ど真ん中)へ同期
+ *   - [v8.0] (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 4)
+ *            - 要所ホラー効果音モジュール(audio_horror.js)を import.meta.url クエリ自動伝播(_Q)の Promise.all 並列ロードへ追加し、startNewRun() にてクールダウン＆移動軋みフラグを安全リセット
+ *            - 6箇所の厳密ガード付きピンポイント恐怖音発火制御を追加：
+ *              ① MOVING 中は floorDiff >= 3 の中盤〜終盤節目階(idx 5/9/14/18)のみ movingElapsed >= 0.14s で audioHorror.playCableGroan を1回発火（到着ベル前 +240ms 余裕で終了）
+ *              ② arriveAtFloor() にて擬態系(mimic / spiralMimic / realMimic)を完全除外した危険階(RED_EMERGENCY / BLACKOUT_FLICKER / REAL_HOOD)のみ +0.26s 遅延で audioHorror.playArrivalChill を発火
+ *              ③ updateFarKnock() を追加し、対象3階(#4/#7/#19)の静寂タイミングで audioHorror.playFarKnock をステレオ定位発火
+ *              ④ updateEntities() にて扉開放中(OPEN / OPENING)かつ口喉系7種(crawler / tall / ceiling / 着地後 dropLurker / 変貌後 mimic・spiralMimic・realMimic)が depth <= 0.34 到達時に1体1回限り audioHorror.playBreathClose を発火
+ *              ⑤ updateEntities() にて停車・閉鎖観察中(POST_CLOSE / CLOSING)限定で stare 型化け物の hitGlassTime >= 0.36s 到達時に1体1回限り audioHorror.playGlassScratch を発火
+ *              ⑥ updateFloorLamps() にて SEQUENTIAL_OUT 3本目消灯(lampIdx === 1)または PASS_OUT 手前消灯(lampIdx === 0)の +0.06s 後に audioHorror.playSubSilenceDrop を発火
  *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 8)
  *            - isMimicKind() へ ENTITY_KIND.REAL_MIMIC を追加し、変貌時は playTransformHorror を鳴らさず audioExtra.playRealMimicMorph(0, pan) を単独再生(0ms重複衝突防止)かつ revealTimer: 0.30s で制御するよう分岐
  *            - onEntityHitGlass() へ REAL_MIMIC ガラス激突時のシェイク強度(shakeTime: 0.44 / shakeMagnitude: 12)を追加
@@ -161,6 +165,20 @@ function isBreathCloseKind(ent) {
         return Boolean(ent.revealed);
     }
     return false;
+}
+
+/**
+ * ガラス越し見守り時の爪擦れ音（playGlassScratch）の対象エンティティかを判定する
+ * - 窓に手・体を近づける3種（realMonster / realHood / tall）のみに限定（1周3回）
+ * @param {string} kind
+ * @returns {boolean}
+ */
+function isGlassScratchKind(kind) {
+    return (
+        kind === ENTITY_KIND.REAL_MONSTER ||
+        kind === ENTITY_KIND.REAL_HOOD ||
+        kind === ENTITY_KIND.TALL
+    );
 }
 
 /**
@@ -557,6 +575,8 @@ function onEntityHitGlass(ent, sc) {
         baseOffsetY = 0.24;
     } else if (ent.kind === ENTITY_KIND.CRAWLER || ent.kind === ENTITY_KIND.DROP_LURKER) {
         baseOffsetY = 0.66;
+    } else if (ent.kind === ENTITY_KIND.REAL_MIMIC) {
+        baseOffsetY = 0.48;
     }
     const offsetY = baseOffsetY + (Math.random() - 0.5) * 0.06;
     addGlassImpact(side, ent.isMonster, offsetY, Math.random() * 100);
@@ -779,10 +799,11 @@ function updateEntities(sc, dt) {
                 ent.lane += (ent.glassTargetLane - ent.lane) * Math.min(1, dt * 14);
             }
             if (ent.isMonster && ent.glassBehavior === GLASS_BEHAVIOR.STARE) {
-                // 静かに見守る化け物：停車・閉鎖観察中のみ 0.36s 時点で微かなガラス爪擦れを1回だけ発火
+                // 静かに見守る化け物：窓接触3種かつ停車・閉鎖観察中のみ 0.36s 時点で微かなガラス爪擦れを1回だけ発火
                 if (
                     !ent.glassScratchPlayed &&
                     ent.hitGlassTime >= 0.36 &&
+                    isGlassScratchKind(ent.kind) &&
                     (worldState.state === GAME_STATE.POST_CLOSE || worldState.state === GAME_STATE.CLOSING)
                 ) {
                     ent.glassScratchPlayed = true;
@@ -930,10 +951,10 @@ function updateEntities(sc, dt) {
         const proximity = clamp(1 - ent.depth, 0, 1);
         const postCloseAtten = (worldState.state === GAME_STATE.POST_CLOSE) ? 0.5 : 1.0;
 
-        // 至近距離1回限り息遣い音（扉開放中 ＆ 口喉系7種限定 ＆ depth <= 0.34）
+        // 至近距離1回限り息遣い音（扉開放中 ＆ 口喉系7種限定 ＆ depth <= 0.42）
         if (
             !ent.closeCuePlayed &&
-            ent.depth <= 0.34 &&
+            ent.depth <= 0.42 &&
             ent.depth > TIMING.ENTITY_ENTRY_DEPTH &&
             (worldState.state === GAME_STATE.OPEN || worldState.state === GAME_STATE.OPENING) &&
             isBreathCloseKind(ent)
