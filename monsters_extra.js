@@ -1,8 +1,10 @@
 /**
  * monsters_extra.js
- * @version v11.0 (Plan B: Dynamic Randomization & Visual Polish - Phase 3)
+ * @version v12.0 (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 3)
  * @changes
- *   - [v11.0] 好評な透け感(globalAlpha)は一切変更せず、drawSprinterPose() の顔造形のみを「面長輪郭・落ち窪んだ黒眼窩・鋭い白目＆極小ズレ瞳・縦裂け口(不揃いな歯の点付き)」へホラー強化(ctx.shadowBlur完全不使用・GCゼロ／drawDropLurker・2重残像・ジャンプスケア描画は無変更)
+ *   - [v12.0] 好評な透け感(globalAlpha)および drawDropLurker / drawJumpscareCeilingDrop は一切変更せず、drawSprinterPose() および drawJumpscareSpeedBlur() の顔造形を「青白顔ベース(#bcc4d0)＋額落ち影＋頭頂〜両頬へ垂れる乱れ黒髪＋不規則な漆黒眼窩＋極小の冷白瞳点(drawGlowCircle)＋不規則ギザギザ縦裂け口＆控えめな細い歯の縦影」のガチホラー造形へ抜本刷新（卵顔・びっくり白目・水玉ドット歯を完全撤廃／ctx.shadowBlur完全不使用・GCゼロ）
+ *   - [v11.0] (Plan B: Dynamic Randomization & Visual Polish - Phase 3)
+ *            - 好評な透け感(globalAlpha)は一切変更せず、drawSprinterPose() の顔造形のみを「面長輪郭・落ち窪んだ黒眼窩・鋭い白目＆極小ズレ瞳・縦裂け口(不揃いな歯の点付き)」へホラー強化(ctx.shadowBlur完全不使用・GCゼロ／drawDropLurker・2重残像・ジャンプスケア描画は無変更)
  *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 5)
  *            - 新化け物2種(dropLurker: 天井から落ちる化け物 / sprinter: 疾走する化け物)専用の拡張Canvas 2D描画モジュールを新規作成
  *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
@@ -33,6 +35,24 @@ const [
     import(`./constants.js${_Q}`),
     import(`./monsters.js${_Q}`)
 ]);
+
+/** sprinter 頭部へ垂らす乱れ黒髪オフセット定義（GCゼロ用の事前凍結配列） */
+const SPRINTER_HAIR_STRANDS = Object.freeze([
+    Object.freeze([-0.74, -0.58, -0.86,  0.10, -0.78,  0.86, 0.14]),
+    Object.freeze([-0.58, -0.86, -0.68, -0.22, -0.62,  0.54, 0.11]),
+    Object.freeze([-0.34, -1.04, -0.40, -0.54, -0.44, -0.18, 0.09]),
+    Object.freeze([-0.10, -1.10, -0.14, -0.64, -0.06, -0.26, 0.08]),
+    Object.freeze([ 0.14, -1.10,  0.18, -0.62,  0.10, -0.22, 0.08]),
+    Object.freeze([ 0.38, -1.02,  0.46, -0.52,  0.48, -0.14, 0.09]),
+    Object.freeze([ 0.60, -0.84,  0.70, -0.18,  0.64,  0.58, 0.11]),
+    Object.freeze([ 0.74, -0.56,  0.88,  0.14,  0.76,  0.88, 0.14])
+]);
+
+/** sprinter 縦裂け口の控えめな細い歯の縦影オフセット定義（GCゼロ用の事前凍結配列） */
+const SPRINTER_TOP_TEETH_X = Object.freeze([-0.46, -0.20, 0.06, 0.30, 0.50]);
+const SPRINTER_TOP_TEETH_LEN = Object.freeze([0.22, 0.28, 0.20, 0.26, 0.18]);
+const SPRINTER_BOT_TEETH_X = Object.freeze([-0.36, -0.08, 0.18, 0.40]);
+const SPRINTER_BOT_TEETH_LEN = Object.freeze([0.19, 0.25, 0.18, 0.22]);
 
 /**
  * ============================================================================
@@ -300,11 +320,185 @@ export function drawDropLurker(ctx, p, ent, vis, viewHeight) {
 /**
  * ============================================================================
  * 新化け物2：疾走する化け物（sprinter）
- * - 極端に前傾した細身の黒い人影＋面長の青白い顔＋落ち窪んだ黒眼窩＋鋭い白目と縦裂け口
+ * - 極端に前傾した細身の黒い人影＋乱れ黒髪＋額落ち影の青白い顔＋漆黒眼窩と極小冷白瞳点＋ギザギザ縦裂け口
  * - 移動中は背後に2重の残像シルエット(モーションブラー)を描画して異常な速度を明示
  * - ガラス衝突時は前のめりに両手を窓へ叩きつけて張り付く
  * ============================================================================
  */
+
+/**
+ * 疾走する化け物のガチホラー顔造形共通ヘルパー（本体＆ジャンプスケアで統一・ctx.shadowBlur不使用・GCゼロ）
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} headX
+ * @param {number} headY
+ * @param {number} headR
+ * @param {string} faceFillStyle 顔ベース色
+ * @param {number} hairJitter 乱れ髪の揺れ量
+ */
+function drawSprinterHorrorFace(ctx, headX, headY, headR, faceFillStyle, hairJitter) {
+    if (!Number.isFinite(headR) || headR <= 0.5) return;
+
+    // 1. 頭頂〜両頬の背後に広がる乱れた真っ黒な髪シルエット（卵・風船感を完全消去）
+    ctx.fillStyle = '#07080c';
+    ctx.beginPath();
+    ctx.moveTo(headX - headR * 0.88, headY + headR * 0.48);
+    ctx.bezierCurveTo(
+        headX - headR * 0.98, headY - headR * 0.35,
+        headX - headR * 0.84, headY - headR * 1.24,
+        headX, headY - headR * 1.28
+    );
+    ctx.bezierCurveTo(
+        headX + headR * 0.84, headY - headR * 1.24,
+        headX + headR * 0.98, headY - headR * 0.35,
+        headX + headR * 0.88, headY + headR * 0.52
+    );
+    ctx.lineTo(headX + headR * 0.62, headY + headR * 0.24);
+    ctx.lineTo(headX - headR * 0.62, headY + headR * 0.24);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. 頬のこけた面長輪郭（青白ベース #bcc4d0 系で遠距離視認性と不気味さを両立）
+    ctx.save();
+    try {
+        ctx.beginPath();
+        ctx.moveTo(headX, headY - headR * 1.16);
+        ctx.bezierCurveTo(
+            headX + headR * 0.72, headY - headR * 1.14,
+            headX + headR * 0.82, headY - headR * 0.36,
+            headX + headR * 0.68, headY + headR * 0.26
+        );
+        ctx.bezierCurveTo(
+            headX + headR * 0.58, headY + headR * 0.78,
+            headX + headR * 0.30, headY + headR * 1.18,
+            headX, headY + headR * 1.22
+        );
+        ctx.bezierCurveTo(
+            headX - headR * 0.30, headY + headR * 1.18,
+            headX - headR * 0.58, headY + headR * 0.78,
+            headX - headR * 0.68, headY + headR * 0.26
+        );
+        ctx.bezierCurveTo(
+            headX - headR * 0.82, headY - headR * 0.36,
+            headX - headR * 0.72, headY - headR * 1.14,
+            headX, headY - headR * 1.16
+        );
+        ctx.closePath();
+
+        ctx.fillStyle = faceFillStyle;
+        ctx.fill();
+
+        // 顔の内側へクリップして額落ち影・頬のやつれ影・顔パーツを重ねる
+        ctx.clip();
+
+        // 額〜頭頂に深く落ちる暗影グラデーション
+        const browShade = ctx.createLinearGradient(0, headY - headR * 1.20, 0, headY - headR * 0.05);
+        browShade.addColorStop(0, 'rgba(5, 6, 10, 0.90)');
+        browShade.addColorStop(0.55, 'rgba(8, 10, 15, 0.42)');
+        browShade.addColorStop(1, 'rgba(8, 10, 15, 0)');
+        ctx.fillStyle = browShade;
+        ctx.fillRect(headX - headR * 0.90, headY - headR * 1.22, headR * 1.80, headR * 1.20);
+
+        // 左右の頬の落ち窪み暗影
+        ctx.fillStyle = 'rgba(10, 12, 18, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(headX - headR * 0.56, headY + headR * 0.34, headR * 0.24, headR * 0.56, 0.14, 0, Math.PI * 2);
+        ctx.ellipse(headX + headR * 0.56, headY + headR * 0.34, headR * 0.24, headR * 0.56, -0.14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3. 不規則に深く落ち窪んだ漆黒眼窩（丸い白目を完全廃止）
+        const eyeY = headY - headR * 0.16;
+        const leftEyeX = headX - headR * 0.31;
+        const rightEyeX = headX + headR * 0.31;
+
+        // 眼窩周囲の暗いクマ
+        ctx.fillStyle = 'rgba(8, 9, 14, 0.52)';
+        ctx.beginPath();
+        ctx.ellipse(leftEyeX, eyeY + headR * 0.04, headR * 0.28, headR * 0.26, -0.16, 0, Math.PI * 2);
+        ctx.ellipse(rightEyeX, eyeY + headR * 0.02, headR * 0.27, headR * 0.28, 0.14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 左右非対称な漆黒の眼窩コア
+        ctx.fillStyle = '#040508';
+        ctx.beginPath();
+        ctx.ellipse(leftEyeX, eyeY, headR * 0.22, headR * 0.20, -0.18, 0, Math.PI * 2);
+        ctx.ellipse(rightEyeX, eyeY - headR * 0.02, headR * 0.21, headR * 0.23, 0.16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 眼窩の奥で冷たく鋭く光る極小の冷白瞳点（左右わずかにズレて焦点が合わない）
+        const coreR = Math.max(0.9, headR * 0.052);
+        const glowR = Math.max(2.6, headR * 0.17);
+        drawGlowCircle(ctx, leftEyeX - headR * 0.03, eyeY - headR * 0.03, coreR, glowR, '#eef6ff', '205,232,255', 0.96);
+        drawGlowCircle(ctx, rightEyeX + headR * 0.04, eyeY + headR * 0.02, coreR, glowR, '#eef6ff', '205,232,255', 0.92);
+
+        // 4. 不規則に引き攣れて縦に裂けたギザギザの漆黒口（丸楕円＆水玉ドット歯を完全廃止）
+        const mTop = headY + headR * 0.16;
+        const mMid = headY + headR * 0.54;
+        const mBot = headY + headR * 1.04;
+        const mW = headR * 0.34;
+
+        ctx.fillStyle = '#0c0205';
+        ctx.beginPath();
+        ctx.moveTo(headX - mW * 0.72, mTop + headR * 0.04);
+        ctx.lineTo(headX - mW * 0.24, mTop - headR * 0.03);
+        ctx.lineTo(headX + mW * 0.14, mTop + headR * 0.02);
+        ctx.lineTo(headX + mW * 0.78, mTop - headR * 0.02);
+        ctx.lineTo(headX + mW * 0.92, mMid - headR * 0.06);
+        ctx.lineTo(headX + mW * 0.64, mMid + headR * 0.24);
+        ctx.lineTo(headX + mW * 0.22, mBot - headR * 0.04);
+        ctx.lineTo(headX - mW * 0.16, mBot + headR * 0.03);
+        ctx.lineTo(headX - mW * 0.66, mMid + headR * 0.20);
+        ctx.lineTo(headX - mW * 0.90, mMid - headR * 0.04);
+        ctx.closePath();
+        ctx.fill();
+
+        // 引き裂かれた口縁の暗い血滲みライン
+        ctx.strokeStyle = 'rgba(42, 6, 12, 0.82)';
+        ctx.lineWidth = Math.max(1.0, headR * 0.045);
+        ctx.stroke();
+
+        // 口の奥の上下縁に控えめに覗く不揃いな細い歯の縦影（近接〜ガラス張り付き時・丸ドット不使用）
+        if (headR > 5) {
+            ctx.strokeStyle = 'rgba(186, 194, 202, 0.58)';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = Math.max(0.8, headR * 0.032);
+            ctx.beginPath();
+            const mSpan = mBot - mTop;
+            for (let i = 0; i < SPRINTER_TOP_TEETH_X.length; i++) {
+                const tx = headX + mW * SPRINTER_TOP_TEETH_X[i];
+                const ty0 = mTop + headR * 0.03;
+                ctx.moveTo(tx, ty0);
+                ctx.lineTo(tx, ty0 + mSpan * SPRINTER_TOP_TEETH_LEN[i]);
+            }
+            for (let i = 0; i < SPRINTER_BOT_TEETH_X.length; i++) {
+                const tx = headX + mW * SPRINTER_BOT_TEETH_X[i];
+                const ty0 = mBot - headR * 0.04;
+                ctx.moveTo(tx, ty0);
+                ctx.lineTo(tx, ty0 - mSpan * SPRINTER_BOT_TEETH_LEN[i]);
+            }
+            ctx.stroke();
+        }
+    } finally {
+        ctx.restore();
+    }
+
+    // 5. 頭頂〜額・両頬へ不規則に垂れ下がる真っ黒な乱れ髪束（眼窩と口を塞がず不気味さを強調）
+    ctx.strokeStyle = '#07080c';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < SPRINTER_HAIR_STRANDS.length; i++) {
+        const s = SPRINTER_HAIR_STRANDS[i];
+        const j = hairJitter * ((i & 1) === 0 ? 1 : -1);
+        ctx.lineWidth = Math.max(1.2, headR * s[6]);
+        ctx.beginPath();
+        ctx.moveTo(headX + headR * s[0], headY + headR * s[1]);
+        ctx.quadraticCurveTo(
+            headX + headR * s[2] + j,
+            headY + headR * s[3],
+            headX + headR * s[4] + j * 1.4,
+            headY + headR * s[5]
+        );
+        ctx.stroke();
+    }
+}
 
 /**
  * 疾走する化け物の1体分シルエット描画ヘルパー（本体＋2重残像で共用・GCゼロ）
@@ -379,63 +573,22 @@ function drawSprinterPose(ctx, cx, footY, unit, phase, vis, hitGlass, isGhostTra
     }
     ctx.stroke();
 
-    // 前に突き出した面長の青白い頭部（ホラー強化造形）
+    // 前に突き出した頭部
     const headR = unit * 0.112;
     const headX = cx + leanX;
     const headY = shoulderY - headR * (hitGlass ? 0.92 : 0.72);
 
-    ctx.fillStyle = isGhostTrail
-        ? shadeHexColor('#7c8798', vis)
-        : shadeHexColor('#c8d0dc', Math.min(1, vis + 0.16));
-    ctx.beginPath();
-    ctx.ellipse(headX, headY, headR * 0.76, headR * 1.20, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (isGhostTrail) return;
-
-    // 深く落ち窪んだ黒い眼窩
-    ctx.fillStyle = '#07080c';
-    ctx.beginPath();
-    ctx.ellipse(headX - headR * 0.30, headY - headR * 0.16, headR * 0.23, headR * 0.26, 0, 0, Math.PI * 2);
-    ctx.ellipse(headX + headR * 0.30, headY - headR * 0.16, headR * 0.23, headR * 0.26, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 落ち窪んだ眼窩の奥で鋭く光る細い白目（軽量グロー）
-    const glowPad = Math.max(1.5, headR * 0.20);
-    drawGlowEllipse(ctx, headX - headR * 0.30, headY - headR * 0.16, headR * 0.16, headR * 0.13, glowPad, '#f4f8ff', '240,248,255', 1);
-    drawGlowEllipse(ctx, headX + headR * 0.30, headY - headR * 0.16, headR * 0.16, headR * 0.13, glowPad, '#f4f8ff', '240,248,255', 1);
-
-    // 焦点の合わない極小のズレた黒瞳
-    const pupilR = Math.max(1.0, headR * 0.055);
-    ctx.fillStyle = '#020305';
-    ctx.beginPath();
-    ctx.arc(headX - headR * 0.31, headY - headR * 0.18, pupilR, 0, Math.PI * 2);
-    ctx.arc(headX + headR * 0.29, headY - headR * 0.14, pupilR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 顎まで縦に細長く裂けた真っ暗な口
-    const mouthY = headY + headR * 0.48;
-    const mouthRx = headR * 0.26;
-    const mouthRy = headR * 0.50;
-    ctx.fillStyle = '#140206';
-    ctx.beginPath();
-    ctx.ellipse(headX, mouthY, mouthRx, mouthRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 縦裂け口の上下に覗く不揃いな歯の点（近接〜ガラス張り付き時）
-    if (headR > 5) {
-        const toothR = Math.max(0.9, headR * 0.048);
-        ctx.fillStyle = '#d4d8dc';
+    if (isGhostTrail) {
+        ctx.fillStyle = shadeHexColor('#7c8798', vis);
         ctx.beginPath();
-        // 上歯の点（3点・不揃い）
-        ctx.arc(headX - mouthRx * 0.46, mouthY - mouthRy * 0.66, toothR, 0, Math.PI * 2);
-        ctx.arc(headX + mouthRx * 0.04, mouthY - mouthRy * 0.74, toothR * 1.15, 0, Math.PI * 2);
-        ctx.arc(headX + mouthRx * 0.48, mouthY - mouthRy * 0.62, toothR * 0.9, 0, Math.PI * 2);
-        // 下歯の点（2点・不揃い）
-        ctx.arc(headX - mouthRx * 0.28, mouthY + mouthRy * 0.68, toothR * 0.95, 0, Math.PI * 2);
-        ctx.arc(headX + mouthRx * 0.30, mouthY + mouthRy * 0.64, toothR * 1.05, 0, Math.PI * 2);
+        ctx.ellipse(headX, headY, headR * 0.76, headR * 1.18, 0, 0, Math.PI * 2);
         ctx.fill();
+        return;
     }
+
+    const faceColor = shadeHexColor('#bcc4d0', Math.min(1, vis + 0.16));
+    const hairJitter = hitGlass ? (Math.sin(phase * 2.2) * headR * 0.04) : (Math.sin(phase * 1.4) * headR * 0.07);
+    drawSprinterHorrorFace(ctx, headX, headY, headR, faceColor, hairJitter);
 }
 
 /**
@@ -617,7 +770,7 @@ function drawJumpscareSpeedBlur(ctx, w, h, ent, t) {
     const baseR = Math.min(w, h) * 0.32 * zoom;
     const blurShift = (t < 0.26) ? (1 - rushProg) * 18 : (Math.random() - 0.5) * 34;
 
-    // 2重の横残像＋本体顔アップ
+    // 2重の横残像＋本体ガチホラー顔アップ（drawSprinterPose と同一造形へ統一）
     for (let layer = 2; layer >= 0; layer--) {
         const isMain = (layer === 0);
         const ox = isMain ? (Math.random() - 0.5) * 14 : (layer === 2 ? -blurShift * 1.6 : blurShift * 1.2);
@@ -629,27 +782,12 @@ function drawJumpscareSpeedBlur(ctx, w, h, ent, t) {
             ctx.globalAlpha = isMain ? 1.0 : (layer === 2 ? 0.24 : 0.38);
             ctx.translate(cx + ox, cy + oy);
 
-            // 青白い無表情の顔
-            ctx.fillStyle = isMain ? '#d4dce8' : '#7b8798';
-            ctx.beginPath();
-            ctx.ellipse(0, 0, lr * 0.82, lr * 1.10, 0, 0, Math.PI * 2);
-            ctx.fill();
-
             if (isMain) {
-                // 見開いた白い目（軽量グロー）と極小の黒目
-                drawGlowEllipse(ctx, -lr * 0.32, -lr * 0.16, lr * 0.21, lr * 0.24, lr * 0.18, '#ffffff', '255,255,255', 1);
-                drawGlowEllipse(ctx, lr * 0.32, -lr * 0.16, lr * 0.21, lr * 0.24, lr * 0.18, '#ffffff', '255,255,255', 1);
-
-                ctx.fillStyle = '#030406';
+                drawSprinterHorrorFace(ctx, 0, 0, lr, '#bcc4d0', (Math.random() - 0.5) * lr * 0.06);
+            } else {
+                ctx.fillStyle = '#7b8798';
                 ctx.beginPath();
-                ctx.arc(-lr * 0.32, -lr * 0.16, Math.max(2, lr * 0.055), 0, Math.PI * 2);
-                ctx.arc(lr * 0.32, -lr * 0.16, Math.max(2, lr * 0.055), 0, Math.PI * 2);
-                ctx.fill();
-
-                // 大きく開いた真っ黒な口
-                ctx.fillStyle = '#140306';
-                ctx.beginPath();
-                ctx.ellipse(0, lr * 0.42, lr * 0.38, lr * 0.48, 0, 0, Math.PI * 2);
+                ctx.ellipse(0, 0, lr * 0.78, lr * 1.16, 0, 0, Math.PI * 2);
                 ctx.fill();
             }
         } finally {

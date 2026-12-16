@@ -1,11 +1,13 @@
 /**
  * monster_real4_art.js
- * @version v10.0 (Real Woman & Real Woman Mimic Pair - Phase 3)
+ * @version v12.0 (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 4)
  * @changes
- *   - [v10.0] リアル女性擬態(realWomanMimic: 女性に化けた異質な化け物)および本物のリアル女性(realWoman)共用の高精細オフスクリーン焼き込みアートモジュールを新規作成
- *   - [v10.0] import.meta.url クエリ自動伝播(_Q + Top-Level await import)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v10.0] 起動初回のみ 384x576px のオフスクリーンCanvasへ2ポーズ(human: 淡灰褐色ロングトレンチコート・暗いインナー・黒髪セミロング・小さめハンドバッグ・助けを求める挙手の普通の女性 / monster: カバン無し左右対称ベース・顔にかぶさる濡れた長い黒髪・充血見開き白目＆焦点の合わない極小黒瞳・耳元まで横に大きく裂けた笑顔＆歯列・青白く伸びた両腕の化け物形態)を高精細焼き込みキャッシュ（合計VRAM 約1.76MB・描画時GCゼロ）
- *   - [v10.0] 足底 y=558・頭頂 y≈88 の比率へ精密設計し、2D女性と自然に調和する体格および変貌後左右窓反転時の違和感ゼロを両立（ctx.shadowBlur完全不使用・try-finally保護・監視カメラ風フィルムグレイン焼き込み）
+ *   - [v12.0] リアル女性の胸元ハイネックインナーを暗黒(#191b20)から明るいアイボリー系ニット(human: #c4bfb6 → #76726b / monster: 汚れて沈んだ #9c9992 → #5c5b58)へ変更し、黒髪セミロングと首元の同化を解消（メタ読み0%維持・他の描画は無変更）
+ *   - [v10.0] (Real Woman & Real Woman Mimic Pair - Phase 3)
+ *            - リアル女性擬態(realWomanMimic: 女性に化けた異質な化け物)および本物のリアル女性(realWoman)共用の高精細オフスクリーン焼き込みアートモジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Top-Level await import)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - 起動初回のみ 384x576px のオフスクリーンCanvasへ2ポーズ(human: 淡灰褐色ロングトレンチコート・暗いインナー・黒髪セミロング・小さめハンドバッグ・助けを求める挙手の普通の女性 / monster: カバン無し左右対称ベース・顔にかぶさる濡れた長い黒髪・充血見開き白目＆焦点の合わない極小黒瞳・耳元まで横に大きく裂けた笑顔＆歯列・青白く伸びた両腕の化け物形態)を高精細焼き込みキャッシュ（合計VRAM 約1.76MB・描画時GCゼロ）
+ *            - 足底 y=558・頭頂 y≈88 の比率へ精密設計し、2D女性と自然に調和する体格および変貌後左右窓反転時の違和感ゼロを両立（ctx.shadowBlur完全不使用・try-finally保護・監視カメラ風フィルムグレイン焼き込み）
  *
  * 責務：リアル女性擬態(realWomanMimic)および本物のリアル女性(realWoman)のデフォルト高精細テクスチャ（変貌前トレンチコート女性／変貌後口裂け笑顔化け物）の1回限り生成・キャッシュ提供
  */
@@ -166,7 +168,7 @@ function drawLegsAndShoes(ctx, cx, isMonster) {
 }
 
 /**
- * 淡灰褐色のロングトレンチコート・暗いハイネックインナー・ウエストベルト・ドレープを描画する
+ * 淡灰褐色のロングトレンチコート・明るいアイボリー系ハイネックインナー・ウエストベルト・ドレープを描画する
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} cx
  * @param {boolean} isMonster
@@ -273,7 +275,7 @@ function drawTrenchCoatTorso(ctx, cx, isMonster) {
             ctx.restore();
         }
 
-        // 2. 暗いハイネックインナー（胸元のVゾーン）
+        // 2. 明るいアイボリー系ハイネックインナー（胸元のVゾーン・黒髪セミロングと首元の同化を解消）
         ctx.beginPath();
         ctx.moveTo(cx - 20, shoulderY - 4);
         ctx.lineTo(cx + 20, shoulderY - 4);
@@ -282,9 +284,15 @@ function drawTrenchCoatTorso(ctx, cx, isMonster) {
         ctx.closePath();
 
         const innerGrad = ctx.createLinearGradient(cx - 20, shoulderY, cx + 20, 276);
-        innerGrad.addColorStop(0, '#2b2d33');
-        innerGrad.addColorStop(0.5, '#191b20');
-        innerGrad.addColorStop(1, '#0d0f12');
+        if (isMonster) {
+            innerGrad.addColorStop(0, '#9c9992');
+            innerGrad.addColorStop(0.5, '#7c7a74');
+            innerGrad.addColorStop(1, '#5c5b58');
+        } else {
+            innerGrad.addColorStop(0, '#c4bfb6');
+            innerGrad.addColorStop(0.5, '#9e9a92');
+            innerGrad.addColorStop(1, '#76726b');
+        }
         ctx.fillStyle = innerGrad;
         ctx.fill();
 

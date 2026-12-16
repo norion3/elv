@@ -1,8 +1,10 @@
 /**
  * main.js
- * @version v11.0 (Plan B: Dynamic Randomization & Visual Polish - Phase 5)
+ * @version v12.0 (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 6)
  * @changes
- *   - [v11.0] キャッシュバスター統一バージョン APP_VER を '11' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v12.0] キャッシュバスター統一バージョン APP_VER を '12' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v11.0] (Plan B: Dynamic Randomization & Visual Polish - Phase 5)
+ *            - キャッシュバスター統一バージョン APP_VER を '11' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v10.0] (Real Woman & Real Woman Mimic Pair - Phase 7)
  *            - キャッシュバスター統一バージョン APP_VER を '10' へ更新し、全モジュールへ自動伝播
  *            - Promise.all 並列ロードへ4体目のリアル女性擬態＆本物のリアル女性モジュール(./monster_real4.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
@@ -39,7 +41,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '11';
+export const APP_VER = '12';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';

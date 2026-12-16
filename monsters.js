@@ -1,8 +1,10 @@
 /**
  * monsters.js
- * @version v11.0 (Plan B: Dynamic Randomization & Visual Polish - Phase 2)
+ * @version v12.0 (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 2)
  * @changes
- *   - [v11.0] 好評な透け感(globalAlpha)は一切変更せず、2D mimic(innerSign * 0.42 rad)および spiralMimic(innerSign * 0.36 rad)の hitGlass === true 時のみ左右窓(glassSide)に応じた内側首傾き補正を追加し、顔・渦とクモの巣ヒビ中心の位置ズレを解消（通常接近時および他の全描画は無変更）
+ *   - [v12.0] 好評な透け感(globalAlpha)は一切変更せず、drawHuman() にて変貌前(!isRevealedMimic)の後ろ髪(long / bob)を「肩幅よりわずかに広い丸みのある背後髪(胴体・白シャツ襟の背後レイヤー)＋白シャツ襟(±0.055*unit)を絶対に塞がない左右の細いサイド髪束」の2層構造へ修正し、後ろ髪が胸・白襟を塗り潰して服とつながる表示バグを完全解消（変貌後・他エンティティ・ジャンプスケア描画は無変更）
+ *   - [v11.0] (Plan B: Dynamic Randomization & Visual Polish - Phase 2)
+ *            - 好評な透け感(globalAlpha)は一切変更せず、2D mimic(innerSign * 0.42 rad)および spiralMimic(innerSign * 0.36 rad)の hitGlass === true 時のみ左右窓(glassSide)に応じた内側首傾き補正を追加し、顔・渦とクモの巣ヒビ中心の位置ズレを解消（通常接近時および他の全描画は無変更）
  *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 4)
  *            - 拡張描画モジュール(monsters_extra.js)の新化け物描画および新2系統ジャンプスケア演出を循環参照ゼロで外部登録・ディスパッチできる registerExtraMonsterRenderer() / registerExtraJumpscareRenderer() フックを追加
  *            - drawEntity() および drawJumpscare() に外部登録レジストリ優先参照・委譲ルートを追加（既存の全エンティティ描画・6系統ジャンプスケア描画は無変更）
@@ -193,8 +195,57 @@ export function drawHuman(ctx, p, ent, vis, viewHeight, isRevealedMimic) {
     ctx.lineTo(x + unit * 0.08, footY - Math.max(0, -swing) * unit * 0.08);
     ctx.stroke();
 
-    // 胴体（コート / 上着）
     const shoulderY = footY - unit * 0.78;
+    const headR = unit * 0.105;
+
+    // 変貌前の後ろ髪（背後レイヤー：胴体・白シャツ襟の裏に描画し、肩幅より広く丸みを持たせて白襟上書き＆隠れを両解消）
+    if (!isRevealedMimic && (st.hairType === 'long' || st.hairType === 'bob')) {
+        const backHeadY = shoulderY - headR * 1.05;
+        ctx.fillStyle = shadeHexColor(st.hair, vis);
+        ctx.beginPath();
+        if (st.hairType === 'long') {
+            ctx.moveTo(x - headR * 1.08, backHeadY - headR * 0.35);
+            ctx.bezierCurveTo(
+                x - headR * 1.38, backHeadY + headR * 0.45,
+                x - headR * 1.46, backHeadY + headR * 1.35,
+                x - headR * 1.42, backHeadY + headR * 1.95
+            );
+            ctx.quadraticCurveTo(
+                x - headR * 1.34, backHeadY + headR * 2.35,
+                x - headR * 0.92, backHeadY + headR * 2.35
+            );
+            ctx.lineTo(x + headR * 0.92, backHeadY + headR * 2.35);
+            ctx.quadraticCurveTo(
+                x + headR * 1.34, backHeadY + headR * 2.35,
+                x + headR * 1.42, backHeadY + headR * 1.95
+            );
+            ctx.bezierCurveTo(
+                x + headR * 1.46, backHeadY + headR * 1.35,
+                x + headR * 1.38, backHeadY + headR * 0.45,
+                x + headR * 1.08, backHeadY - headR * 0.35
+            );
+        } else {
+            ctx.moveTo(x - headR * 1.04, backHeadY - headR * 0.32);
+            ctx.bezierCurveTo(
+                x - headR * 1.28, backHeadY + headR * 0.25,
+                x - headR * 1.26, backHeadY + headR * 0.92,
+                x - headR * 1.08, backHeadY + headR * 1.24
+            );
+            ctx.quadraticCurveTo(
+                x, backHeadY + headR * 1.36,
+                x + headR * 1.08, backHeadY + headR * 1.24
+            );
+            ctx.bezierCurveTo(
+                x + headR * 1.26, backHeadY + headR * 0.92,
+                x + headR * 1.28, backHeadY + headR * 0.25,
+                x + headR * 1.04, backHeadY - headR * 0.32
+            );
+        }
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // 胴体（コート / 上着）
     ctx.fillStyle = shadeHexColor(st.coat, vis);
     ctx.beginPath();
     ctx.moveTo(x - unit * 0.14, shoulderY);
@@ -264,7 +315,6 @@ export function drawHuman(ctx, p, ent, vis, viewHeight, isRevealedMimic) {
     }
 
     // 頭部（擬態変貌時は首が折れ曲がる／ガラス前では左右窓の内側方向へ傾けてヒビ中心と一致させる）
-    const headR = unit * 0.105;
     let headX = x;
     let headY = shoulderY - headR * 1.05;
 
@@ -283,8 +333,8 @@ export function drawHuman(ctx, p, ent, vis, viewHeight, isRevealedMimic) {
             headY = -headR * 1.35;
         }
 
-        // 髪（後ろ髪：ロング・ボブ・お団子）
-        if (st.hairType === 'long' || st.hairType === 'bob') {
+        // 髪（変貌後の後ろ髪は首折れに合わせて頭側で描画／お団子は常時頭頂へ描画）
+        if (isRevealedMimic && (st.hairType === 'long' || st.hairType === 'bob')) {
             ctx.fillStyle = shadeHexColor(st.hair, vis);
             const hLen = st.hairType === 'long' ? headR * 2.5 : headR * 1.5;
             ctx.fillRect(headX - headR * 1.15, headY - headR * 0.3, headR * 2.3, hLen);
@@ -308,6 +358,31 @@ export function drawHuman(ctx, p, ent, vis, viewHeight, isRevealedMimic) {
         ctx.beginPath();
         ctx.arc(headX, headY - headR * 0.2, headR * 0.98, Math.PI, 0);
         ctx.fill();
+
+        // 変貌前の左右サイド髪束（2層構造の前面側：白シャツ襟 ±0.524*headR を絶対に塞がない外側のみ）
+        if (!isRevealedMimic && (st.hairType === 'long' || st.hairType === 'bob')) {
+            const sideLen = st.hairType === 'long' ? headR * 1.75 : headR * 1.15;
+            const innerX = headR * 0.74;
+            const outerX = headR * 1.06;
+            const topY = headY - headR * 0.26;
+            const botY = headY + sideLen;
+
+            ctx.fillStyle = shadeHexColor(st.hair, vis);
+            ctx.beginPath();
+            // 左サイド髪束
+            ctx.moveTo(headX - outerX, topY);
+            ctx.lineTo(headX - innerX, topY);
+            ctx.quadraticCurveTo(headX - innerX - headR * 0.04, headY + sideLen * 0.55, headX - innerX - headR * 0.08, botY);
+            ctx.quadraticCurveTo(headX - outerX - headR * 0.02, botY - headR * 0.08, headX - outerX - headR * 0.04, headY + sideLen * 0.45);
+            ctx.closePath();
+            // 右サイド髪束
+            ctx.moveTo(headX + outerX, topY);
+            ctx.lineTo(headX + innerX, topY);
+            ctx.quadraticCurveTo(headX + innerX + headR * 0.04, headY + sideLen * 0.55, headX + innerX + headR * 0.08, botY);
+            ctx.quadraticCurveTo(headX + outerX + headR * 0.02, botY - headR * 0.08, headX + outerX + headR * 0.04, headY + sideLen * 0.45);
+            ctx.closePath();
+            ctx.fill();
+        }
 
         // 顔のパーツ
         if (!isRevealedMimic) {

@@ -1,9 +1,11 @@
 /**
  * constants.js
- * @version v11.0 (Plan B: Dynamic Randomization & Visual Polish - Phase 1)
+ * @version v12.0 (Unified Randomization, Sprinter Face & Female Hair/Coat Separation - Phase 1)
  * @changes
- *   - [v11.0] キャッシュバージョン MODULE_VER を '11' へ更新
- *   - [v11.0] 実機動画フィードバック対応として TIMING.POST_CLOSE_APPROACH_DEPTH を 0.62 → 0.66 へ微調整し、背の高い化け物(tall)等の早閉め時における素通り感を解消
+ *   - [v12.0] キャッシュバージョン MODULE_VER を '12' へ更新
+ *   - [v11.0] (Plan B: Dynamic Randomization & Visual Polish - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '11' へ更新
+ *            - 実機動画フィードバック対応として TIMING.POST_CLOSE_APPROACH_DEPTH を 0.62 → 0.66 へ微調整し、背の高い化け物(tall)等の早閉め時における素通り感を解消
  *   - [v10.0] (Real Woman & Real Woman Mimic Pair - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '10' へ更新
  *            - 既存の全13種化け物を1体も削らず残したままリアル女性擬態を追加するため、GAME_CONFIG.FLOOR_NUMBERS を全20停車階 → 全21停車階(48F〜2F・ケーブル軋み節目 idx 5/9/14/18 はすべて3階差維持)へ拡張
@@ -47,7 +49,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '11';
+export const MODULE_VER = '12';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
