@@ -1,8 +1,10 @@
 /**
  * main.js
- * @version v16.0 (Real Trio Rush & 6-Mode Formation - Phase 3)
+ * @version v17.0 (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 6)
  * @changes
- *   - [v16.0] キャッシュバスター統一バージョン APP_VER を '16' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v17.0] キャッシュバスター統一バージョン APP_VER を '17' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v16.0] (Real Trio Rush & 6-Mode Formation - Phase 3)
+ *            - キャッシュバスター統一バージョン APP_VER を '16' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v15.0] (RealHood Third Eye & Identification Polish - Phase 3)
  *            - キャッシュバスター統一バージョン APP_VER を '15' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v14.0] (Realistic Elevator Door Audio - Phase 4)
@@ -49,7 +51,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '16';
+export const APP_VER = '17';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';

@@ -1,9 +1,13 @@
 /**
  * render_scene.js
- * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 7)
+ * @version v17.0 (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 5)
  * @changes
- *   - [v3.0] constants.js / world_state.js / monsters.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化
- *   - [v3.0] drawEntities におけるガラス窓張り付き時の旧来レーン強制クランプ(±0.14〜±0.26)を撤廃し、simulation.js(v3.0) で確定・滑らか補間された ent.lane(通常±0.33 / tall±0.39)をそのまま投影描画することでガラス窓での半分見切れを完全解消
+ *   - [v17.0] 乗り遅れ暗転消滅演出に対応し、drawEntities() にて ent.takenAway === true の個体を描画スキップするよう更新
+ *   - [v17.0] 停車中かつ worldState.lightIntensity <= 0.05 の完全暗転中は、廊下＆エンティティ描画直後(扉・ガラスの手前)へ rgba(2,3,5,0.94) の暗転カバーを適用し、天井蛍光灯だけ浮く見た目崩壊を防止
+ *   - [v17.0] 深層階環境演出として、1Fクリアを除く currentDisplayFloor <= 17 の周辺ビネットを最大 +0.06(0.72 → 0.78) 深化し、MOVING 中の worldState.lightIntensity < 0.8 時にエレベーター内フレーム＆窓へ一瞬のチカつき暗減衰を反映（その他の投影・廊下・ドア・ヒビ・省電力スキップ処理は完全無変更）
+ *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 7)
+ *            - constants.js / world_state.js / monsters.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化
+ *            - drawEntities におけるガラス窓張り付き時の旧来レーン強制クランプ(±0.14〜±0.26)を撤廃し、simulation.js(v3.0) で確定・滑らか補間された ent.lane(通常±0.33 / tall±0.39)をそのまま投影描画することでガラス窓での半分見切れを完全解消
  *   - [v2.0] (5-Axis Horror Expansion - Phase 7)
  *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / monsters.js の参照を ?v=2 へ更新
  *            - LAMP_DEPTHS を constants.js 共通定数へ統合し、worldState.lampStates[4] による4本蛍光灯の個別点灯・消灯管描画を実装
@@ -559,10 +563,10 @@ function drawEntities(ctx, w, h, sc) {
     const buf = workBuffers.visibleEntities;
     buf.length = 0;
 
-    // 出現済み＆未乗車の個体だけを再利用配列へ収集
+    // 出現済み＆未乗車＆未消滅(takenAwayでない)の個体だけを再利用配列へ収集
     for (let i = 0; i < entities.length; i++) {
         const e = entities[i];
-        if (e.spawned && !e.entered) {
+        if (e.spawned && !e.entered && !e.takenAway) {
             buf.push(e);
         }
     }
@@ -814,7 +818,7 @@ function drawElevatorDoorsAndFrame(ctx, w, h) {
 }
 
 /**
- * 画面四隅を暗く落とすビネット効果
+ * 画面四隅を暗く落とすビネット効果（下層階 currentDisplayFloor <= 17 では最大 +0.06 深化）
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} w
  * @param {number} h
@@ -822,9 +826,12 @@ function drawElevatorDoorsAndFrame(ctx, w, h) {
 function drawVignette(ctx, w, h) {
     const innerR = Math.min(w, h) * 0.28;
     const outerR = Math.max(w, h) * 0.74;
+    const deepExtra = (worldState.state !== GAME_STATE.CLEAR && worldState.currentDisplayFloor <= 17)
+        ? clamp((18 - worldState.currentDisplayFloor) / 16, 0, 1) * 0.06
+        : 0;
     const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, innerR, w * 0.5, h * 0.5, outerR);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.72)');
+    grad.addColorStop(1, `rgba(0,0,0,${0.72 + deepExtra})`);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 }
@@ -888,11 +895,23 @@ export function renderScene(ctx) {
             if (worldState.currentScenario) {
                 drawHallway(ctx, w, h, worldState.currentScenario);
                 drawEntities(ctx, w, h, worldState.currentScenario);
+                // 乗り遅れ暗転演出中(lightIntensity <= 0.05)は天井蛍光灯ごと廊下全体を完全暗転
+                if (worldState.lightIntensity <= 0.05) {
+                    ctx.fillStyle = 'rgba(2,3,5,0.94)';
+                    ctx.fillRect(0, 0, w, h);
+                }
             }
         }
 
         // 強化ガラス窓付きエレベーター左右ドア＆金属フレーム
         drawElevatorDoorsAndFrame(ctx, w, h);
+
+        // 30F以下移動中の一瞬照明チカつきをエレベーター内フレーム＆窓へ反映
+        if (st === GAME_STATE.MOVING && worldState.lightIntensity < 0.8) {
+            const flickAlpha = clamp((1 - worldState.lightIntensity) * 0.55, 0, 0.42);
+            ctx.fillStyle = `rgba(3,5,8,${flickAlpha})`;
+            ctx.fillRect(0, 0, w, h);
+        }
 
         // ジャンプスケア描画（最前面・6系統対応）
         if (st === GAME_STATE.JUMPSCARE && worldState.jumpscareEntity) {

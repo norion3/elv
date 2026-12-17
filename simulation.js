@@ -1,9 +1,12 @@
 /**
  * simulation.js
- * @version v14.0 (Realistic Elevator Door Audio - Phase 3)
+ * @version v17.0 (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 4)
  * @changes
- *   - [v14.0] requestCloseDoor() にて clamp(worldState.doorOpen, 0.18, 1.0) を audioEngine.playDoorSlide() の第3引数へ渡し、OPENING 途中キャンセル閉鎖時の映像と「ドスン…ガタン」閉鎖音の完全物理同期を実装
- *   - [v14.0] arriveAtFloor() の1階クリア開放時のみ audioEngine.playDoorSlide(true, 0.08, 1.65) を渡して 0.85s のゆっくり開放へ同期（通常停車階およびその他全ロジックは完全無変更）
+ *   - [v17.0] 乗り遅れ人間の暗転消滅演出を実装：停車・閉鎖観察中(POST_CLOSE / CLOSING)に人間が hitGlassTime >= 0.44s(2回目ノック 0.48s より手前)へ到達した瞬間、0.18s の廊下ブラックアウト(lightIntensity = 0.03)＋audioHorror.playLeftBehindFate() 発火＋外に残った出現済み人間の takenAway = true 化＋明転時の下部文 '……外で何かが起きました' 切替を実行（takenAway 個体の更新・ノックを即スキップし、該当階のみ shouldFinishPostClose() の余韻 0.74s / ハード上限 2.55s を動的確保）
+ *   - [v17.0] 深層階環境演出として、30F 以下かつ targetFloor > 1 の MOVING 中に 25% 確率で movingElapsed 0.20s〜0.34s の一瞬照明チカつきを追加し、beginMovingToNextFloor() および arriveAtFloor() 全分岐(1Fクリア含む)での lightIntensity = 1.0 リセットを厳密保証（その他の進行・判定・音響ロジックは完全無変更）
+ *   - [v14.0] (Realistic Elevator Door Audio - Phase 3)
+ *            - requestCloseDoor() にて clamp(worldState.doorOpen, 0.18, 1.0) を audioEngine.playDoorSlide() の第3引数へ渡し、OPENING 途中キャンセル閉鎖時の映像と「ドスン…ガタン」閉鎖音の完全物理同期を実装
+ *            - arriveAtFloor() の1階クリア開放時のみ audioEngine.playDoorSlide(true, 0.08, 1.65) を渡して 0.85s のゆっくり開放へ同期（通常停車階およびその他全ロジックは完全無変更）
  *   - [v13.0] (Mimic Reveal Timing & Tension Rebalance - Phase 3)
  *            - 擬態4種(mimic / spiralMimic / realMimic / realWomanMimic)の至近距離変貌に合わせて、変貌タメ revealTimer を 0.24s(POST_CLOSE中は0s・さらにCLOSING→POST_CLOSE遷移時の残留revealTimerも即0クリアするガードを追加)、変貌後速度 ent.speed を 0.25 → 0.27、変貌時シェイク shakeMagnitude を 5 → 6.5 へ最適化
  *            - 至近距離変貌時の 0ms 音響衝突を防止するため、isBreathCloseKind() から擬態4種を除外し、変貌直後に worldState.heartbeatTimer = Math.max(worldState.heartbeatTimer, 0.24) で心拍音を遅延分離（その他の進行・判定・音響ロジックは完全無変更）
@@ -59,7 +62,7 @@
  *            - setTimeoutを完全廃止し、ジャンプスケア＆1階脱出クリアの余韻遷移をメインループdt駆動へ統一
  *            - 同時発生主役音のWeb Audioクロック遅延分離・POST_CLOSE突進境界(0.55)整合・GCゼロ集計を実装
  *
- * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・遠方ノック・要所ホラー音連携・エンティティ移動・落下＆疾走挙動・擬態変貌・鉄壁防御＆ガラス演出・救助/終了判定
+ * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・遠方ノック・要所ホラー音連携・エンティティ移動・落下＆疾走挙動・擬態変貌・鉄壁防御＆ガラス演出・乗り遅れ暗転消滅演出・救助/終了判定
  */
 
 const _Q = new URL(import.meta.url).search;
@@ -115,6 +118,9 @@ let lastSentLampHumLevel = -1;
 /** 移動中の鉄索軋み音（floorDiff >= 3 の節目階のみ1回発火）管理フラグ */
 let shouldPlayCableGroanThisMove = false;
 let cableGroanPlayedThisMove = false;
+
+/** 30F以下移動中の一瞬照明チカつき演出フラグ（1Fクリア移動は完全除外） */
+let shouldFlickerThisMove = false;
 
 /**
  * 擬態系（人間に化けて近づく化け物）かどうかを判定する
@@ -261,6 +267,7 @@ export function startNewRun() {
     lastSentLampHumLevel = -1;
     shouldPlayCableGroanThisMove = false;
     cableGroanPlayedThisMove = false;
+    shouldFlickerThisMove = false;
     resetWorldState(GAME_STATE.MOVING);
     worldState.isWaitingStart = false;
     worldState.isStaticRest = false;
@@ -311,6 +318,7 @@ function beginMovingToNextFloor() {
     worldState.shaftScrollY = 0;
     worldState.floorMoveAccum = 0;
     worldState.doorOpen = 0;
+    worldState.lightIntensity = 1.0;
     worldState.isStaticRest = false;
 
     const hasNextScenario = worldState.scenarioIdx < worldState.scenarios.length;
@@ -326,6 +334,12 @@ function beginMovingToNextFloor() {
         (floorDiff >= 3) &&
         (idx === 5 || idx === 9 || idx === 14 || idx === 18);
     cableGroanPlayedThisMove = false;
+
+    // 30F以下かつ1F到着移動以外で25%確率の一瞬照明チカつき演出を予約
+    shouldFlickerThisMove =
+        (worldState.currentDisplayFloor <= 30) &&
+        (targetFloor > GAME_CONFIG.GOAL_FLOOR) &&
+        (Math.random() < 0.25);
 
     worldState.hud.closeBtnEnabled = false;
     worldState.hud.lampMode = 'moving';
@@ -347,6 +361,8 @@ function arriveAtFloor() {
     lastSentLampHumLevel = -1;
     shouldPlayCableGroanThisMove = false;
     cableGroanPlayedThisMove = false;
+    shouldFlickerThisMove = false;
+    worldState.lightIntensity = 1.0;
     audioEngine.playDing(0);
     worldState.hud.dirArrowActive = false;
 
@@ -483,6 +499,7 @@ function onDoorFullyClosed() {
 
     for (let i = 0; i < entities.length; i++) {
         const ent = entities[i];
+        if (ent.takenAway) continue;
         if (ent.hitGlass) {
             alreadyHit = true;
         } else if (
@@ -509,18 +526,25 @@ function onDoorFullyClosed() {
 
 /**
  * POST_CLOSE の終了条件をハイブリッド判定する（GCゼロ・到達前発車＆無限待機を完全防止）
- * - ハード上限(2.20s)到達時は無条件に終了
- * - 接近中(depth < 0.66)の個体が残っている間は到達を待機
+ * - ハード上限(通常 2.20s / 乗り遅れ暗転発生階のみ 2.55s)到達時は無条件に終了
+ * - 乗り遅れ暗転発生階では暗転 0.18s＋空窓余韻 0.56s(計 0.74s)を完遂するまで待機
+ * - 接近中(depth < 0.66)の個体が残っている間は到達を待機（消滅済み takenAway 個体は除外）
  * - 全接近個体が到達済みなら、最終到達個体の観察余韻(0.70s)と最低待機時間(postCloseDuration)の両方を満たした時点で終了
  * @param {object|null} sc
  * @returns {boolean}
  */
 function shouldFinishPostClose(sc) {
-    if (worldState.stateTimer >= TIMING.POST_CLOSE_HARD_MAX_SEC) {
+    const hardMax = (sc && sc.leftBehindFateTriggered)
+        ? 2.55
+        : TIMING.POST_CLOSE_HARD_MAX_SEC;
+    if (worldState.stateTimer >= hardMax) {
         return true;
     }
     if (!sc || !sc.entities) {
         return worldState.stateTimer >= worldState.postCloseDuration;
+    }
+    if (sc.leftBehindFateTriggered && sc.leftBehindPostTimer < 0.74) {
+        return false;
     }
 
     const entities = sc.entities;
@@ -530,7 +554,7 @@ function shouldFinishPostClose(sc) {
 
     for (let i = 0; i < entities.length; i++) {
         const ent = entities[i];
-        if (ent.entered) continue;
+        if (ent.entered || ent.takenAway) continue;
         if (ent.hitGlass) {
             hitCount++;
             if (ent.hitGlassTime < minHitGlassTime) {
@@ -609,6 +633,50 @@ function onEntityHitGlass(ent, sc) {
         worldState.shakeTime = 0.16;
         worldState.shakeMagnitude = 3.5;
         worldState.hud.hintText = '人間が外に残りました…';
+    }
+}
+
+/**
+ * 乗り遅れた人間の暗転消滅演出を発火する（1フロア最大1回）
+ * - 外に取り残された出現済み人間をまとめて takenAway = true 化し、2回目ノック衝突や複数残存矛盾を完全防止
+ * @param {object} sc
+ * @param {object} triggerEnt
+ */
+function triggerLeftBehindFate(sc, triggerEnt) {
+    if (!sc || sc.leftBehindFateTriggered) return;
+
+    sc.leftBehindFateTriggered = true;
+    sc.leftBehindBlackoutTimer = 0.18;
+    sc.leftBehindPostTimer = 0;
+
+    const pan = calcPanFromLane(triggerEnt.glassTargetLane || triggerEnt.lane);
+    audioHorror.playLeftBehindFate(0, pan);
+
+    const entities = sc.entities;
+    for (let i = 0; i < entities.length; i++) {
+        const other = entities[i];
+        if (!other.entered && other.isHuman && other.spawned) {
+            other.takenAway = true;
+        }
+    }
+}
+
+/**
+ * 乗り遅れ暗転消滅演出のタイマーと暗転→明転テキスト切替を更新する
+ * @param {object} sc
+ * @param {number} dt
+ */
+function updateLeftBehindFate(sc, dt) {
+    if (!sc || !sc.leftBehindFateTriggered) return;
+
+    sc.leftBehindPostTimer += dt;
+    if (sc.leftBehindBlackoutTimer > 0) {
+        sc.leftBehindBlackoutTimer = Math.max(0, sc.leftBehindBlackoutTimer - dt);
+        if (sc.leftBehindBlackoutTimer > 0) {
+            worldState.lightIntensity = 0.03;
+        } else {
+            worldState.hud.hintText = '……外で何かが起きました';
+        }
     }
 }
 
@@ -801,7 +869,7 @@ function updateEntities(sc, dt) {
 
     for (let i = 0; i < entities.length; i++) {
         const ent = entities[i];
-        if (ent.entered) continue;
+        if (ent.entered || ent.takenAway) continue;
 
         // すでにガラス窓前へ到達済みの演出更新（横ワープ防止の滑らか窓中央補間＋bang/stare分岐）
         if (ent.hitGlass) {
@@ -820,6 +888,16 @@ function updateEntities(sc, dt) {
                     ent.glassScratchPlayed = true;
                     audioHorror.playGlassScratch(0, calcPanFromLane(ent.glassTargetLane || ent.lane));
                 }
+                continue;
+            }
+            // 乗り遅れた人間が 0.44s(2回目ノック 0.48s より手前)へ到達したら暗転消滅演出を発火
+            if (
+                ent.isHuman &&
+                !sc.leftBehindFateTriggered &&
+                ent.hitGlassTime >= 0.44 &&
+                (worldState.state === GAME_STATE.POST_CLOSE || worldState.state === GAME_STATE.CLOSING)
+            ) {
+                triggerLeftBehindFate(sc, ent);
                 continue;
             }
             ent.phase += dt * (ent.isMonster ? 22 : 12);
@@ -1191,6 +1269,14 @@ export function stepSimulation(dtSec = TIMING.FIXED_DT_SEC) {
             audioHorror.playCableGroan(0, pan);
         }
 
+        // 30F以下移動時(1Fクリア移動除外)の25%確率一瞬チカつき（0.20s〜0.34s）
+        if (shouldFlickerThisMove && worldState.movingElapsed >= 0.20 && worldState.movingElapsed < 0.34) {
+            const flickPhase = Math.sin(worldState.movingElapsed * 95);
+            worldState.lightIntensity = flickPhase > 0 ? 0.32 : 0.72;
+        } else {
+            worldState.lightIntensity = 1.0;
+        }
+
         const vh = Math.max(300, worldState.viewHeight || 0);
         const scrollSpeed = Math.min(vh * 2.8, vh * (0.9 + worldState.movingElapsed * 4.2));
         worldState.shaftScrollY += scrollSpeed * dt;
@@ -1200,7 +1286,7 @@ export function stepSimulation(dtSec = TIMING.FIXED_DT_SEC) {
         if (prevSc && worldState.shaftScrollY < vh * 1.25) {
             const prevEnts = prevSc.entities;
             for (let i = 0; i < prevEnts.length; i++) {
-                if (prevEnts[i].hitGlass) {
+                if (prevEnts[i].hitGlass && !prevEnts[i].takenAway) {
                     prevEnts[i].hitGlassTime += dt;
                 }
             }
@@ -1238,7 +1324,7 @@ export function stepSimulation(dtSec = TIMING.FIXED_DT_SEC) {
         }
     }
 
-    // 5. 現在フロアの照明・4本蛍光灯・部屋ドアフェイント・遠方ノック・全エンティティを更新
+    // 5. 現在フロアの照明・4本蛍光灯・部屋ドアフェイント・遠方ノック・全エンティティ・乗り遅れ暗転演出を更新
     const sc = worldState.currentScenario;
     if (sc) {
         worldState.openElapsed += dt;
@@ -1246,6 +1332,7 @@ export function stepSimulation(dtSec = TIMING.FIXED_DT_SEC) {
         updateDoorFeints(sc, dt);
         updateFarKnock(sc);
         updateEntities(sc, dt);
+        updateLeftBehindFate(sc, dt);
         updateFloorLamps(sc);
     }
 }

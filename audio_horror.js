@@ -1,16 +1,18 @@
 /**
  * audio_horror.js
- * @version v9.0 (Plan 1: Horror Audio & Balance Polish - Phase 2)
+ * @version v17.0 (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 2)
  * @changes
- *   - [v9.0] 実機動画フィードバック対応として playGlassScratch() の純音サイン波レイヤー(電子音感)を完全撤廃し、二重バンドパスノイズによる乾いたリアルなガラス爪擦れ擦過音へ刷新
- *   - [v9.0] playCableGroan() のフィルタ帯域を 680Hz → 440Hz(filterQ: 3.0 / gain: 0.11) へ調整し、階移動モーター音(175Hz LPF)との周波数分離を改善（その他の音種・クールダウン制御は無変更）
+ *   - [v17.0] 乗り遅れ人間の暗転消滅演出用に、ガラス越しにこもった鈍い衝撃(420Hz LPF)＋遠ざかる掠れ声風ノイズを合成する playLeftBehindFate(delaySec, pan) を追加（高優先スロット・lastKindWallMs＆resetHorrorAudioCooldowns 統合・audioHorror 公開／他の全6音種・クールダウン規約は完全無変更）
+ *   - [v9.0] (Plan 1: Horror Audio & Balance Polish - Phase 2)
+ *            - 実機動画フィードバック対応として playGlassScratch() の純音サイン波レイヤー(電子音感)を完全撤廃し、二重バンドパスノイズによる乾いたリアルなガラス爪擦れ擦過音へ刷新
+ *            - playCableGroan() のフィルタ帯域を 680Hz → 440Hz(filterQ: 3.0 / gain: 0.11) へ調整し、階移動モーター音(175Hz LPF)との周波数分離を改善（その他の音種・クールダウン制御は無変更）
  *   - [v8.0] (Horror Spot SFX audio_horror.js & Mid #12 Separation - Phase 2)
  *            - 基本の静けさを保ったまま要所要所で背筋が凍るピンポイント恐怖効果音を提供する独立モジュールを新規作成
  *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
  *            - 2層優先度クールダウン制御(低優先の環境予兆はグローバル最小間隔 450ms ＋ 個別 1800ms、高優先の瞬間リアクションは個別 1800ms ＋ 同優先 120ms 衝突防止)およびリトライ用リセット関数 resetHorrorAudioCooldowns() を実装
  *            - 控えめ音量上限(0.055〜0.13)で6種の要所恐怖効果音(playCableGroan / playArrivalChill / playFarKnock / playBreathClose / playGlassScratch / playSubSilenceDrop)を実装（audioEngine._getExtraPlayContext() 共用・onended完全解放・循環参照ゼロ）
  *
- * 責務：要所要所でピンポイント発火する控えめ音量の恐怖演出効果音6種のリアルタイム波形合成とクールダウン管理
+ * 責務：要所要所でピンポイント発火する控えめ音量の恐怖演出効果音7種のリアルタイム波形合成とクールダウン管理
  *       ※Tier 1拡張モジュールとして constants.js / audio.js のみ参照し、マスターLPF・コンプレッサー・音デフォルトOFF・復帰ハード初期化を100%継承
  */
 
@@ -122,6 +124,25 @@ export const HORROR_SOUND_RECIPES = Object.freeze({
         overGain: 0.045,
         filterHz: 190,
         dur: 0.56
+    }),
+
+    /** 7. 乗り遅れ人間の暗転消滅演出（ガラス越しにこもった鈍い衝撃＋遠ざかる掠れ声風ノイズ） */
+    leftBehindFate: Object.freeze({
+        lowpassHz: 420,
+        bodyStartHz: 115,
+        bodyEndHz: 44,
+        bodyGain: 0.16,
+        bodyDur: 0.24,
+        thudNoiseHz: 280,
+        thudQ: 1.5,
+        thudGain: 0.14,
+        thudDur: 0.15,
+        dragDelaySec: 0.045,
+        dragStartHz: 960,
+        dragEndHz: 540,
+        dragQ: 3.4,
+        dragGain: 0.10,
+        dragDur: 0.34
     })
 });
 
@@ -134,14 +155,15 @@ const lastKindWallMs = {
     farKnock: -10000,
     breathClose: -10000,
     glassScratch: -10000,
-    subSilenceDrop: -10000
+    subSilenceDrop: -10000,
+    leftBehindFate: -10000
 };
 
 /**
  * 2層優先度クールダウンを判定し、再生許可時にタイムスタンプを更新する
  * - 低優先（環境予兆）：個別 1800ms ＆ グローバル 450ms の両方をチェック
  * - 高優先（瞬間リアクション）：個別 1800ms ＆ 高優先同士の 120ms のみチェック（直前の環境予兆に握りつぶされない）
- * @param {'cableGroan'|'arrivalChill'|'farKnock'|'breathClose'|'glassScratch'|'subSilenceDrop'} kind
+ * @param {'cableGroan'|'arrivalChill'|'farKnock'|'breathClose'|'glassScratch'|'subSilenceDrop'|'leftBehindFate'} kind
  * @param {boolean} isHighPriority
  * @returns {boolean} 再生許可なら true
  */
@@ -184,6 +206,7 @@ export function resetHorrorAudioCooldowns() {
     lastKindWallMs.breathClose = -10000;
     lastKindWallMs.glassScratch = -10000;
     lastKindWallMs.subSilenceDrop = -10000;
+    lastKindWallMs.leftBehindFate = -10000;
 }
 
 /**
@@ -660,6 +683,96 @@ export function playSubSilenceDrop(delaySec = 0) {
     } catch (_) {}
 }
 
+/**
+ * ============================================================================
+ * 7. 乗り遅れ人間の暗転消滅演出音（高優先・瞬間リアクション）
+ * ============================================================================
+ */
+
+/**
+ * 閉まった強化ガラスの向こう側でこもって響く鈍い衝撃＋暗闇へ遠ざかる掠れ声風ノイズ
+ * @param {number} [delaySec=0]
+ * @param {number} [pan=0]
+ */
+export function playLeftBehindFate(delaySec = 0, pan = 0) {
+    const extra = audioEngine._getExtraPlayContext();
+    if (!extra) return;
+    if (!acquireHorrorSlot('leftBehindFate', true)) return;
+
+    const { ctx, noiseBuffer, createPanBus, safeDisconnectAll, safeExpVal } = extra;
+    const r = HORROR_SOUND_RECIPES.leftBehindFate;
+    const t0 = ctx.currentTime + Math.max(0, delaySec);
+
+    try {
+        const { dest, panner } = createPanBus(pan);
+
+        // ガラス越しにこもった鈍い衝撃用の共通ローパス（420Hz）
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(r.lowpassHz, t0);
+        lp.connect(dest);
+
+        // レイヤー1：ガラス越しに伝わる鈍い衝撃ボディ（三角波 115 → 44Hz）
+        const bodyOsc = ctx.createOscillator();
+        const bodyGain = ctx.createGain();
+        bodyOsc.type = 'triangle';
+        bodyOsc.frequency.setValueAtTime(r.bodyStartHz, t0);
+        bodyOsc.frequency.exponentialRampToValueAtTime(r.bodyEndHz, t0 + r.bodyDur);
+
+        bodyGain.gain.setValueAtTime(safeExpVal(r.bodyGain), t0);
+        bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.bodyDur);
+
+        bodyOsc.connect(bodyGain);
+        bodyGain.connect(lp);
+        bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain, lp, noiseBuffer ? null : panner]);
+        bodyOsc.start(t0);
+        bodyOsc.stop(t0 + r.bodyDur + 0.025);
+
+        if (noiseBuffer) {
+            // レイヤー2：こもった転倒・掴み衝撃ノイズ（280Hz バンドパス → 420Hz LPF）
+            const thudSrc = ctx.createBufferSource();
+            thudSrc.buffer = noiseBuffer;
+            const thudFilter = ctx.createBiquadFilter();
+            thudFilter.type = 'bandpass';
+            thudFilter.frequency.setValueAtTime(r.thudNoiseHz, t0);
+            thudFilter.Q.value = r.thudQ;
+
+            const thudGain = ctx.createGain();
+            thudGain.gain.setValueAtTime(safeExpVal(r.thudGain), t0);
+            thudGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.thudDur);
+
+            thudSrc.connect(thudFilter);
+            thudFilter.connect(thudGain);
+            thudGain.connect(lp);
+            thudSrc.onended = () => safeDisconnectAll([thudSrc, thudFilter, thudGain]);
+            thudSrc.start(t0);
+            thudSrc.stop(t0 + r.thudDur + 0.02);
+
+            // レイヤー3：暗闇へ引きずられ遠ざかる掠れ声風ノイズ（最長終了ノードで panner を解放）
+            const dt = t0 + r.dragDelaySec;
+            const dragSrc = ctx.createBufferSource();
+            dragSrc.buffer = noiseBuffer;
+            const dragFilter = ctx.createBiquadFilter();
+            dragFilter.type = 'bandpass';
+            dragFilter.frequency.setValueAtTime(r.dragStartHz, dt);
+            dragFilter.frequency.exponentialRampToValueAtTime(r.dragEndHz, dt + r.dragDur);
+            dragFilter.Q.value = r.dragQ;
+
+            const dragGain = ctx.createGain();
+            dragGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt);
+            dragGain.gain.linearRampToValueAtTime(safeExpVal(r.dragGain), dt + 0.045);
+            dragGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt + r.dragDur);
+
+            dragSrc.connect(dragFilter);
+            dragFilter.connect(dragGain);
+            dragGain.connect(dest);
+            dragSrc.onended = () => safeDisconnectAll([dragSrc, dragFilter, dragGain, panner]);
+            dragSrc.start(dt);
+            dragSrc.stop(dt + r.dragDur + 0.025);
+        }
+    } catch (_) {}
+}
+
 /** 要所ホラー効果音APIまとめオブジェクト（simulation.js からの参照用） */
 export const audioHorror = Object.freeze({
     resetHorrorAudioCooldowns,
@@ -668,5 +781,6 @@ export const audioHorror = Object.freeze({
     playFarKnock,
     playBreathClose,
     playGlassScratch,
-    playSubSilenceDrop
+    playSubSilenceDrop,
+    playLeftBehindFate
 });

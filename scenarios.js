@@ -1,9 +1,13 @@
 /**
  * scenarios.js
- * @version v16.0 (Real Trio Rush & 6-Mode Formation - Phase 2)
+ * @version v17.0 (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 3)
  * @changes
- *   - [v16.0] リアル男女ペア4階枠を全6編成モード(Mode 1: 全員人間3人連続[18%] / Mode 2: 人間2→最後だけ擬態[18%] / Mode 3: 人間1→後ろ2体とも擬態[16%] / Mode 4: 全員化け物・擬態3連[16%] / Mode 5: 従来ランダムスワップ[16%] / Mode 6: Wトリオ［全員人間＋全員化け物］[16%])へ拡張する buildRealPairAndTrioFloors() および安全ファクトリ makeRealSpawn() を実装
- *   - [v16.0] 3人連続ラッシュ共通フォーマット(1人目 最奥ドア delay:0.25 speed:0.22 / 2人目 奥 delay:1.45 speed:0.20 / 3人目 奥 delay:3.60 speed:0.20・1人目ドアに応じた交互レーン ±0.10 連動・LIGHT_MODE.NORMAL ＋ ランダム ALL_ON/MID_DEAD)により、メタ読み0%・早閉め罠0%・左右窓100%分離・全6モード共通の安全階7：化け物階14・15人保証・全14種1周遭遇・到着冷気音5回・動的 note 整合を完全維持
+ *   - [v17.0] 通常単体人間階(#1)へ 30% 確率の無害空きドアフェイント(maybeRandomDoorFeint(0.30))を追加し、「ドアが動いた＝化け物・遅れ人間」の先読みを緩和
+ *   - [v17.0] チェイス階(#3 人間＋crawler［横ドア派生時 crawler delay: 1.55］ / #9 看護師＋ghost［横ドア派生時 ghost delay: 1.50］)へ 50% 確率の横ドア出現バリエーションを追加し、早閉め素通り0%＆横並び衝突0%のまま展開の多様性を拡張
+ *   - [v17.0] 乗り遅れ暗転消滅演出向けに、全エンティティへ takenAway: false、全シナリオへ leftBehindFateTriggered: false / leftBehindBlackoutTimer: 0 / leftBehindPostTimer: 0 の初期プロパティを追加（全21停車階・15人保証・全14種1周遭遇・全6編成モードは完全無変更）
+ *   - [v16.0] (Real Trio Rush & 6-Mode Formation - Phase 2)
+ *            - リアル男女ペア4階枠を全6編成モード(Mode 1: 全員人間3人連続[18%] / Mode 2: 人間2→最後だけ擬態[18%] / Mode 3: 人間1→後ろ2体とも擬態[16%] / Mode 4: 全員化け物・擬態3連[16%] / Mode 5: 従来ランダムスワップ[16%] / Mode 6: Wトリオ［全員人間＋全員化け物］[16%])へ拡張する buildRealPairAndTrioFloors() および安全ファクトリ makeRealSpawn() を実装
+ *            - 3人連続ラッシュ共通フォーマット(1人目 最奥ドア delay:0.25 speed:0.22 / 2人目 奥 delay:1.45 speed:0.20 / 3人目 奥 delay:3.60 speed:0.20・1人目ドアに応じた交互レーン ±0.10 連動・LIGHT_MODE.NORMAL ＋ ランダム ALL_ON/MID_DEAD)により、メタ読み0%・早閉め罠0%・左右窓100%分離・全6モード共通の安全階7：化け物階14・15人保証・全14種1周遭遇・到着冷気音5回・動的 note 整合を完全維持
  *   - [v13.0] (Mimic Reveal Timing & Tension Rebalance - Phase 2)
  *            - 擬態4種(mimic / spiralMimic / realMimic / realWomanMimic)の変貌タイミングを至近距離へ引き寄せるため、pickRevealDepth() を2段階黄金分布(通常75%: 0.33〜0.41 / ギリギリ遅れ変貌25%: 0.28〜0.32)へ刷新し、音OFF環境でも理不尽死0%と極上の緊張感を両立
  *            - エンティティ生成部のフォールバック revealDepth を 0.52 → 0.35 へ同期（その他のロジック・シャッフル・15人保証は完全無変更）
@@ -121,12 +125,13 @@ function pickRevealDepth() {
 
 /**
  * 対象通常階（farKnock階・リアル男女ペア4階・既存フェイント階を除く）へ
- * 40%の確率で安全な空きドアチラ開きフェイントを1件生成する
+ * 指定確率(デフォルト40%)で安全な空きドアチラ開きフェイントを1件生成する
  * ※buildSafeDoorFeints() により実出現ドアとの衝突は物理的に排除される
+ * @param {number} [prob=0.40]
  * @returns {Array<object>|undefined}
  */
-function maybeRandomDoorFeint() {
-    if (Math.random() >= 0.40) return undefined;
+function maybeRandomDoorFeint(prob = 0.40) {
+    if (Math.random() >= prob) return undefined;
     return [
         {
             door: pickRandom(SIDE_DOOR_DRAW_ORDER),
@@ -706,10 +711,15 @@ export function generateRunScenarios() {
     // リアル男女ペア4階枠を全6編成モードから動的構築（常に4階・合計人間4人・安全階2：化け物階2）
     const realFloors = buildRealPairAndTrioFloors();
 
-    // 各階のランダムドア準備
+    // 各階のランダムドア・チェイス横ドア派生準備
     const delayDoor1 = pickRandom(['leftFar', 'rightFar']);
     const delayDoor2 = pickRandom(['leftFar', 'rightFar']);
     const delayDoor2Feint = OPPOSITE_DOOR_MAP[delayDoor2];
+
+    const crawlerChaseFromSide = Math.random() < 0.5;
+    const crawlerChaseDoor = pickRandom(['leftMid', 'rightMid']);
+    const ghostChaseFromSide = Math.random() < 0.5;
+    const ghostChaseDoor = pickRandom(['leftMid', 'rightMid']);
 
     const hatWomanHumanDoor = pickRandom(['leftMid', 'rightMid']);
     const spiralMimicDoor = pickRandom(['leftFar', 'rightFar']);
@@ -718,14 +728,15 @@ export function generateRunScenarios() {
 
     // 48F〜04F 統一シャッフルプール（全20階・合計人間14人・全14種化け物全員収録・階数帯固定完全撤廃）
     const unifiedPool = [
-        // 1: 基本の人間1人
+        // 1: 基本の人間1人（30%で無害な空きドアチラ開きフェイント付き）
         {
             lightMode: LIGHT_MODE.NORMAL,
             lampPattern: LAMP_PATTERN.ALL_ON,
             note: '廊下の奥から走ってきた人間',
             spawns: [
                 { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.2, speed: 0.22, lane: 0.02 }
-            ]
+            ],
+            doorFeints: maybeRandomDoorFeint(0.30)
         },
         // 2: 背の高い化け物（安全な照明＆電灯バリエーション＋確率フェイント）
         {
@@ -737,15 +748,20 @@ export function generateRunScenarios() {
             ],
             doorFeints: maybeRandomDoorFeint()
         },
-        // 3: 化け物に追われてくる人間（安全な照明＆電灯バリエーション）
+        // 3: 化け物に追われてくる人間（50%で横ドア飛び出し派生＋安全な照明＆電灯バリエーション）
         {
             lightMode: pickRandom([LIGHT_MODE.NORMAL, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.FAR_OUT]),
             note: '化け物に追われてきた人間',
-            spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.25, lane: -0.08 },
-                { kind: ENTITY_KIND.CRAWLER, source: 'far', delay: 2.15, speed: 0.25, lane: 0.08 }
-            ]
+            spawns: crawlerChaseFromSide
+                ? [
+                    { kind: ENTITY_KIND.HUMAN, source: crawlerChaseDoor, delay: 0.25, speed: 0.23 },
+                    { kind: ENTITY_KIND.CRAWLER, source: 'far', delay: 1.55, speed: 0.25, lane: crawlerChaseDoor === 'leftMid' ? 0.08 : -0.08 }
+                ]
+                : [
+                    { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.25, lane: -0.08 },
+                    { kind: ENTITY_KIND.CRAWLER, source: 'far', delay: 2.15, speed: 0.25, lane: 0.08 }
+                ]
         },
         // 4: 誰もいないと思わせて逆側の空きドアがチラ開き→静寂後の遠方ノック→奥の部屋から遅れて出る人間
         {
@@ -787,15 +803,20 @@ export function generateRunScenarios() {
         },
         // 8: リアル男女ペア＆3人連続ラッシュ枠 #2
         realFloors[1],
-        // 9: 看護師＋背後から赤い服の化け物（安全な照明＆電灯バリエーション＋確率フェイント）
+        // 9: 看護師＋背後から赤い服の化け物（50%で横ドア飛び出し派生＋安全な照明＆電灯バリエーション＋確率フェイント）
         {
             lightMode: pickRandom([LIGHT_MODE.FLICKER, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.PASS_OUT, LAMP_PATTERN.FAR_OUT]),
             note: '赤い服の化け物に追われる人間',
-            spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.25, lane: 0.05, forcedStyleIdx: 1 },
-                { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.05, speed: 0.24, lane: -0.05 }
-            ],
+            spawns: ghostChaseFromSide
+                ? [
+                    { kind: ENTITY_KIND.HUMAN, source: ghostChaseDoor, delay: 0.25, speed: 0.23, forcedStyleIdx: 1 },
+                    { kind: ENTITY_KIND.GHOST, source: 'far', delay: 1.50, speed: 0.24, lane: ghostChaseDoor === 'leftMid' ? 0.05 : -0.05 }
+                ]
+                : [
+                    { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.25, lane: 0.05, forcedStyleIdx: 1 },
+                    { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.05, speed: 0.24, lane: -0.05 }
+                ],
             doorFeints: maybeRandomDoorFeint()
         },
         // 10: 中ほどの部屋から人間＋奥から白い帽子の化け物（安全な照明＆電灯バリエーション）
@@ -974,6 +995,7 @@ export function generateRunScenarios() {
                 cueTimer: 0.35 + Math.random() * 0.30,
                 splitAmount: 0,
                 entered: false,
+                takenAway: false,
                 hitGlass: false,
                 hitGlassTime: 0,
                 stareSoundPlayed: false,
@@ -1000,6 +1022,9 @@ export function generateRunScenarios() {
             entities,
             totalHumans: totalHumansOnFloor,
             rescuedOnFloor: 0,
+            leftBehindFateTriggered: false,
+            leftBehindBlackoutTimer: 0,
+            leftBehindPostTimer: 0,
             doorFeints: buildSafeDoorFeints(tpl.doorFeints, tpl.spawns),
             farKnock,
             doorStates: {
