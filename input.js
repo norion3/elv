@@ -1,501 +1,813 @@
 /**
  * input.js
- * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 10)
+ * @version v2.3 (Pure 4-Way Cross Digital Joystick, ±6-Deg Hysteresis, 32px Soft-Follow Anchor & Soft-Cross Knob Guide - Phase J2)
  * @changes
- *   - [v3.0] constants.js / world_state.js / audio.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化（入力・安全タップ・音響復帰ロジックは無変更）
- *   - [v2.0] (5-Axis Horror Expansion - Phase 10)
- *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js の参照を ?v=2 へ更新
- *   - [v1.0] (Initial Modular Architecture - Phase 10)
- *            - GRAVITYマスター設計書(v5.2.0)第6章・第7章準拠のTier 4操作工学モジュールを新規作成
- *            - iPhone不要機能マスク(gesture*・contextmenu・selectstart・300msダブルタップ抑止・バウンス抑止)を実装
- *            - UIボタン用の8イベント安全タップバインド規格(bindSafeTap：24px指ズレ許容・350ms二重発火防止・550msゴーストマウス遮断・幽霊タッチ自己修復)を実装
- *            - 親指の接触と同時に反応する「閉」ボタン即応制御と、画面切替→復帰時の2段キャプチャ音響ハード初期化フックを実装
- *            - セッション切替・離脱時に全入力状態とタイマーを初期化する resetInputState() を実装
+ *   - 仮想ジョイスティックの出力をアナログ／斜め副軸ありから、ボンバーマン専用の厳密4方向（純十字デジタル：±1, 0 / 0, ±1 の1軸100%フルスピード固定・デッドゾーン 9.0px）へ量子化し、斜め入力時の意図しない副軸暴発やアナログ減速を物理 0% 化
+ *   - 45° 境界の角度ヒステリシス ±6°（継続維持角 51° / 切替 39°・180° 逆方向は遊び 0° で即時反転）と、画面端はみ出し防止セーフクランプ付きソフト追従アンカー（32.0px）を導入し、長距離ドラッグ直後の指を離さない90°切り返し応答性を大幅向上
+ *   - ジョグノブの視覚表示へソフト十字ガイド（確定主軸 100% / 副軸 35% ソフト減衰）を適用し、外周4方向ドットの確定1方向点灯と完全同期
+ *   - 上記仮想ジョグ純十字化およびヘッダー来歴以外の UI 除外・ゼロリフロー GPU translate3d・A/B ボタン独立3指追跡・幽霊タッチ自己修復・PC キーボード操作（斜め同時押し互換維持）・iOS ジェスチャー遮断・中断安全キャンセルは v2.2 のまま 100% 維持
  *
- * 責務：iPhone WebView向け入力制御・誤操作マスク・安全タップ・音響復帰ジェスチャー捕捉・入力状態リセット
+ * @history
+ *   - v2.2 (Phase G4): ワイド ±26° 純4方向セクター・±6° ヒステリシス斜めコーナー予約・主軸ドットフィードバックを実装
+ *   - v2.1 (Phase V9): 固定 #jog-zone 依存を撤廃し、画面全域フリー位置フローティング仮想ジョイスティック（動的アンカー 26px 追従・UI除外・GPU translate3d ゼロリフロー）へ刷新
+ *   - v2.0 (Phase 18): 縦型スクロールボンバーマン用 固定中心ソフト追従ジョグ（±12px）・爆弾A/リモコンB独立マルチタッチ・PCキーボード入力・テキスト入力非干渉＆デバッグ展開遮断・resetInputState() を実装
+ *
+ * Tier 4 入力モジュール：iOS WebKit 最適化マルチタッチ入力・純十字仮想ジョグ・ジェスチャー遮断・安全キャンセル制御
  */
 
-const _Q = new URL(import.meta.url).search;
-const [
-    { INPUT_CONFIG },
-    { worldState },
-    { audioEngine }
-] = await Promise.all([
-    import(`./constants.js${_Q}`),
-    import(`./world_state.js${_Q}`),
-    import(`./audio.js${_Q}`)
-]);
+import { clamp, safeFinite } from './constants.js?v=1';
+import {
+  gameState,
+  inputState,
+  viewportState,
+  resetInputFields
+} from './world_state.js?v=1';
+import {
+  uiRefs,
+  setJogDotsState,
+  isDebugPanelOpen
+} from './dom_ui.js?v=1';
 
-/** グローバルリスナー多重登録防止フラグ */
-let isGlobalInputBound = false;
+/* ============================================================================
+ * 1. 定数・内部ステート・ジョグ寸法キャッシュ（ドラッグ中リフロー撲滅：第7章 7.4）
+ * ========================================================================== */
 
-/** 最終タッチ時刻（ms：直後550ms以内のゴーストマウス遮断用） */
-let lastTouchWallMs = -10000;
+/** フローティング仮想ジョグの円形デッドゾーン・ノブ視覚最大半径・ソフト追従アンカー半径（32px） */
+const JOG_DEADZONE_PX = 9.0;
+const JOG_VISUAL_MAX_RADIUS_PX = 26.0;
+const JOG_FOLLOW_RADIUS_PX = 32.0;
 
-/** 300msダブルタップ拡大抑止用の最終touchend時刻 */
-let lastDoubleTapEndMs = 0;
+/** 純十字4方向ヒステリシス（±6°：継続維持角 51°・180°反転は遊び 0°）＆ ノブ副軸ソフト減衰率（35%） */
+const JOG_HYSTERESIS_DEG = 6.0;
+const JOG_KNOB_SECONDARY_DAMP = 0.35;
+const RAD_TO_DEG = 180 / Math.PI;
 
-/** 登録済みボタン群の安全キャンセル関数一覧（resetInputStateで一括リセット） */
-const registeredInputResetters = [];
+/** フローティングジョグ開始を除外する UI 要素セレクタ（ボタン・モーダル・メニュー・入力欄） */
+const FLOATING_JOG_EXCLUDE_SELECTOR =
+  '#btn-bomb, #btn-remote, #utility-dock, #btn-debug, #debug-panel, ' +
+  '#menu-overlay, #bottom-sheet, #overlay-modal, #lobby-overlay, #waiting-overlay, #entry-shield, ' +
+  'button, [role="button"], input, textarea, a';
 
-/** 「閉」ボタン押下フィードバック解除タイマーID */
-let closeBtnFeedbackTimerId = null;
+/** タッチ直後のゴーストマウスイベント遮断窓（ms） */
+const GHOST_MOUSE_GUARD_MS = 550;
 
-/** 「閉」ボタン要素参照（resetInputState時のクラス解除用） */
-let boundCloseBtnEl = null;
+/** 二重初期化防止フラグ */
+let isInputInitialized = false;
+
+/** 最後にタッチイベントを受け取った時刻（ゴーストマウス抑止用） */
+let lastTouchTimeMs = 0;
+
+/** 各操作系の独立アクティブ追跡ID（単一指追跡・マルチタッチ干渉防止） */
+let jogTouchId = null;
+let jogMouseActive = false;
+let bombTouchId = null;
+let bombMouseActive = false;
+let remoteTouchId = null;
+let remoteMouseActive = false;
+
+/** フローティングジョグの動的アンカー中心座標（CSS px）・現在純十字出力・ヒステリシス主軸保持 */
+let jogAnchorX = 0;
+let jogAnchorY = 0;
+let jogMoveX = 0;
+let jogMoveY = 0;
+/** 現在ロックされている主軸（'x' | 'y' | null：45°境界 ±6° ヒステリシス用・180°反転には遊び 0°） */
+let jogPrimaryAxis = null;
+
+/** ジョグ寸法キャッシュ（リサイズ時および未初期化時のみ更新・毎タッチ同期リフロー撤廃） */
+const jogMetricsCache = {
+  baseSize: 92,
+  halfBase: 46,
+  knobSize: 40,
+  visualMaxRadius: JOG_VISUAL_MAX_RADIUS_PX,
+  valid: false
+};
+
+/** PC 確認用キーボード押下状態 */
+const keyPressedMap = Object.create(null);
+
+/* ============================================================================
+ * 2. 内部ヘルパー（プレイ可否・UI除外判定・ゴーストマウス判定・方向合成）
+ * ========================================================================== */
 
 /**
- * TouchList内に指定identifierが存在するかを判定する（幽霊タッチID自己修復用）
- * @param {TouchList|null|undefined} touchList
- * @param {number|null} touchId
+ * 現在ゲーム操作を受け付けて良い状態か判定（第3章 3.4：開始待機・デバッグ展開時の進行停止原則）
  * @returns {boolean}
  */
-function hasTouchWithId(touchList, touchId) {
-    if (!touchList || touchId === null) return false;
-    for (let i = 0; i < touchList.length; i++) {
-        if (touchList[i].identifier === touchId) return true;
-    }
-    return false;
+function canAcceptGameplayInput() {
+  return !gameState.isWaitingStart && gameState.phase === 'playing' && !isDebugPanelOpen();
 }
 
 /**
- * TouchListから指定identifierのTouchオブジェクトを取得する
- * @param {TouchList|null|undefined} touchList
- * @param {number|null} touchId
- * @returns {Touch|null}
- */
-function findTouchById(touchList, touchId) {
-    if (!touchList || touchId === null) return null;
-    for (let i = 0; i < touchList.length; i++) {
-        if (touchList[i].identifier === touchId) return touchList[i];
-    }
-    return null;
-}
-
-/**
- * 直近タッチからの経過時間に基づきゴーストマウスイベントかを判定する（550ms遮断）
+ * タッチ直後のゴーストマウスイベントかを判定
  * @returns {boolean}
  */
 function isGhostMouseEvent() {
-    return (performance.now() - lastTouchWallMs) < INPUT_CONFIG.GHOST_MOUSE_MS;
+  return (Date.now() - lastTouchTimeMs) < GHOST_MOUSE_GUARD_MS;
 }
 
 /**
- * イベント発生元が音量ボタン(#btn-sound)内かどうかを判定する
- * @param {Event} e
+ * テキスト入力要素へフォーカス中か判定（チャット入力時のキーボード奪取防止）
  * @returns {boolean}
  */
-function isEventInsideSoundButton(e) {
-    const target = e && e.target;
-    if (!target || typeof target.closest !== 'function') return false;
-    return Boolean(target.closest('#btn-sound'));
+function isTextInputFocused() {
+  const active = document.activeElement;
+  if (!active) return false;
+  const tag = active.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || active.isContentEditable === true;
 }
 
 /**
- * イベント発生元がテキスト入力要素(input / textarea)かどうかを判定する
- * @param {Event} e
- * @returns {boolean}
+ * 指定ターゲット／座標がフローティングジョグの開始除外対象（固定ボタン・メニュー・HUD上端等）かを判定
+ * @param {EventTarget|null} target
+ * @param {number} clientY
+ * @returns {boolean} 除外対象なら true
  */
-function isEventInsideTextInput(e) {
-    const target = e && e.target;
-    if (!target || typeof target.closest !== 'function') return false;
-    return Boolean(target.closest('input, textarea'));
-}
-
-/**
- * ============================================================================
- * 1. iPhone不要機能の完全マスク ＆ 画面復帰時2段キャプチャ音響復旧フック
- * ============================================================================
- */
-function bindGlobalMasksAndAudioRecovery() {
-    if (isGlobalInputBound || typeof document === 'undefined' || typeof window === 'undefined') {
-        return;
+function shouldIgnoreFloatingJogStart(target, clientY) {
+  const hudGuardBottom = safeFinite(viewportState.topOccPx, 82) + 4;
+  if (safeFinite(clientY, 0) < hudGuardBottom) {
+    return true;
+  }
+  if (target && typeof target.closest === 'function') {
+    if (target.closest(FLOATING_JOG_EXCLUDE_SELECTOR)) {
+      return true;
     }
-    isGlobalInputBound = true;
-
-    const preventIfCancelable = (e) => {
-        if (e.cancelable) e.preventDefault();
-    };
-
-    // ピンチ拡大・ジェスチャー・長押しコンテキストメニュー完全遮断
-    document.addEventListener('gesturestart', preventIfCancelable, { passive: false });
-    document.addEventListener('gesturechange', preventIfCancelable, { passive: false });
-    document.addEventListener('gestureend', preventIfCancelable, { passive: false });
-    window.addEventListener('contextmenu', preventIfCancelable, { passive: false });
-
-    // テキスト選択開始を遮断（input / textarea は必須例外として許可）
-    document.addEventListener('selectstart', (e) => {
-        if (!isEventInsideTextInput(e) && e.cancelable) {
-            e.preventDefault();
-        }
-    });
-
-    // ログ一覧(.allow-scroll)およびテキスト入力欄以外のスワイプ・ラバーバンドバウンス抑止
-    document.addEventListener('touchmove', (e) => {
-        const target = e.target;
-        const allowed = target && typeof target.closest === 'function' &&
-            Boolean(target.closest('.allow-scroll, input, textarea'));
-        if (!allowed && e.cancelable) {
-            e.preventDefault();
-        }
-    }, { passive: false });
-
-    // 300msダブルタップ拡大抑止（UIボタン・入力・Canvasを除外して連打競合を防止）
-    document.addEventListener('touchend', (e) => {
-        const now = performance.now();
-        lastTouchWallMs = now;
-        const target = e.target;
-        const excluded = target && typeof target.closest === 'function' &&
-            Boolean(target.closest('button, [role="button"], input, textarea, canvas'));
-        if (!excluded && (now - lastDoubleTapEndMs) <= INPUT_CONFIG.DOUBLE_TAP_SUPPRESS_MS) {
-            if (e.cancelable) e.preventDefault();
-        }
-        lastDoubleTapEndMs = now;
-    }, { passive: false });
-
-    // ------------------------------------------------------------------------
-    // 画面切替→復帰時の2段キャプチャ音響ハード初期化フック（設計書 第6章 6.2）
-    //   1段目(touchstart / mousedown capture)：needsAudioRecovery時にハード初期化実行
-    //   2段目(touchend / click capture)      ：指離し瞬間でダメ押し無音アンロック
-    //   ※音量ボタン自身のタップはボタン側トグルと二重発火しないよう除外
-    // ------------------------------------------------------------------------
-    document.addEventListener('touchstart', (e) => {
-        lastTouchWallMs = performance.now();
-        audioEngine.handleFirstGestureStart(isEventInsideSoundButton(e));
-    }, { capture: true, passive: true });
-
-    document.addEventListener('mousedown', (e) => {
-        if (isGhostMouseEvent()) return;
-        audioEngine.handleFirstGestureStart(isEventInsideSoundButton(e));
-    }, { capture: true, passive: true });
-
-    document.addEventListener('touchend', (e) => {
-        audioEngine.handleFirstGestureEnd(isEventInsideSoundButton(e));
-    }, { capture: true, passive: true });
-
-    document.addEventListener('click', (e) => {
-        if (isGhostMouseEvent()) return;
-        audioEngine.handleFirstGestureEnd(isEventInsideSoundButton(e));
-    }, { capture: true, passive: true });
-
-    // ウィンドウ非アクティブ・バックグラウンド化で全ボタン押下状態を安全キャンセル
-    window.addEventListener('blur', () => {
-        resetInputState();
-    });
-    document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-            resetInputState();
-        }
-    });
+  }
+  return false;
 }
 
 /**
- * ============================================================================
- * 2. UIボタン用「8イベント安全タップバインド規格」(bindSafeTap)
- *    - マウス系4イベント＋タッチ系4イベント計8イベントすべてに stopPropagation()
- *    - 単一指追跡(activeTouchId)＋幽霊タッチID自己修復
- *    - 24px指ズレ許容・350ms二重発火防止・550msゴーストマウス遮断・touchcancel安全解除
- * ============================================================================
- * @param {HTMLElement|null} el
- * @param {() => void} onTap
- * @param {{ debounceMs?: number, pressedClass?: string }} [options]
+ * 仮想ジョグ値とキーボード値から最終的な inputState.moveX / moveY と4方向ドット表示を同期
  */
-export function bindSafeTap(el, onTap, options = {}) {
-    if (!el || typeof onTap !== 'function') return;
+function syncDirectionalInput() {
+  if (!canAcceptGameplayInput()) {
+    inputState.moveX = 0;
+    inputState.moveY = 0;
+    setJogDotsState(0, 0);
+    return;
+  }
 
-    const debounceMs = Number.isFinite(options.debounceMs)
-        ? options.debounceMs
-        : INPUT_CONFIG.SAFE_TAP_DEBOUNCE_MS;
-    const pressedClass = options.pressedClass || 'is-pressed';
-    const maxMoveSq = INPUT_CONFIG.SAFE_TAP_MOVE_PX * INPUT_CONFIG.SAFE_TAP_MOVE_PX;
+  let mx = 0;
+  let my = 0;
+  const usingJog = jogTouchId !== null || jogMouseActive;
 
-    let activeTouchId = null;
-    let isMouseDown = false;
-    let startX = 0;
-    let startY = 0;
-    let lastFireMs = -10000;
+  if (usingJog) {
+    mx = jogMoveX;
+    my = jogMoveY;
+  } else {
+    if (keyPressedMap.ArrowLeft || keyPressedMap.KeyA) mx -= 1;
+    if (keyPressedMap.ArrowRight || keyPressedMap.KeyD) mx += 1;
+    if (keyPressedMap.ArrowUp || keyPressedMap.KeyW) my += 1;
+    if (keyPressedMap.ArrowDown || keyPressedMap.KeyS) my -= 1;
+  }
 
-    const cancelPress = () => {
-        activeTouchId = null;
-        isMouseDown = false;
-        el.classList.remove(pressedClass);
-    };
+  inputState.moveX = clamp(safeFinite(mx, 0), -1, 1);
+  inputState.moveY = clamp(safeFinite(my, 0), -1, 1);
 
-    const fireIfAllowed = () => {
-        const now = performance.now();
-        if (now - lastFireMs < debounceMs) return;
-        lastFireMs = now;
-        onTap();
-    };
-
-    // --- タッチ系4イベント ---
-    el.addEventListener('touchstart', (e) => {
-        e.stopPropagation();
-        lastTouchWallMs = performance.now();
-
-        // 幽霊タッチID自己修復：前のIDが現行touchesに無ければ即キャンセル解放
-        if (activeTouchId !== null && !hasTouchWithId(e.touches, activeTouchId)) {
-            cancelPress();
-        }
-        if (activeTouchId !== null) return;
-
-        const touch = e.changedTouches && e.changedTouches[0];
-        if (!touch) return;
-
-        activeTouchId = touch.identifier;
-        startX = touch.clientX;
-        startY = touch.clientY;
-        el.classList.add(pressedClass);
-    }, { passive: true });
-
-    el.addEventListener('touchmove', (e) => {
-        e.stopPropagation();
-        if (activeTouchId === null) return;
-        const touch = findTouchById(e.changedTouches, activeTouchId);
-        if (!touch) return;
-
-        const dx = touch.clientX - startX;
-        const dy = touch.clientY - startY;
-        if ((dx * dx + dy * dy) > maxMoveSq) {
-            cancelPress();
-        }
-    }, { passive: true });
-
-    el.addEventListener('touchend', (e) => {
-        e.stopPropagation();
-        lastTouchWallMs = performance.now();
-        if (activeTouchId === null) return;
-
-        const touch = findTouchById(e.changedTouches, activeTouchId);
-        if (!touch) return;
-
-        const dx = touch.clientX - startX;
-        const dy = touch.clientY - startY;
-        cancelPress();
-
-        if ((dx * dx + dy * dy) <= maxMoveSq) {
-            if (e.cancelable) e.preventDefault();
-            fireIfAllowed();
-        }
-    }, { passive: false });
-
-    el.addEventListener('touchcancel', (e) => {
-        e.stopPropagation();
-        cancelPress();
-    }, { passive: true });
-
-    // --- マウス系4イベント（550msゴーストマウス完全遮断） ---
-    el.addEventListener('mousedown', (e) => {
-        e.stopPropagation();
-        if (isGhostMouseEvent() || e.button !== 0) return;
-        isMouseDown = true;
-        startX = e.clientX;
-        startY = e.clientY;
-        el.classList.add(pressedClass);
-    });
-
-    el.addEventListener('mousemove', (e) => {
-        e.stopPropagation();
-        if (!isMouseDown) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if ((dx * dx + dy * dy) > maxMoveSq) {
-            cancelPress();
-        }
-    });
-
-    el.addEventListener('mouseup', (e) => {
-        e.stopPropagation();
-        if (isGhostMouseEvent() || !isMouseDown) {
-            cancelPress();
-            return;
-        }
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        cancelPress();
-        if ((dx * dx + dy * dy) <= maxMoveSq) {
-            fireIfAllowed();
-        }
-    });
-
-    el.addEventListener('mouseleave', (e) => {
-        e.stopPropagation();
-        if (isMouseDown) {
-            cancelPress();
-        }
-    });
-
-    // 念のためclickバブリングも遮断
-    el.addEventListener('click', (e) => {
-        e.stopPropagation();
-    });
-
-    registeredInputResetters.push(cancelPress);
+  // ジョグ操作時は確定した純十字1方向ドットを明瞭に点灯させる
+  if (usingJog) {
+    if (jogPrimaryAxis === 'x') {
+      setJogDotsState(inputState.moveX, 0);
+    } else if (jogPrimaryAxis === 'y') {
+      setJogDotsState(0, inputState.moveY);
+    } else {
+      setJogDotsState(0, 0);
+    }
+  } else {
+    setJogDotsState(inputState.moveX, inputState.moveY);
+  }
 }
 
+/* ============================================================================
+ * 3. ジョグ寸法キャッシュ更新（リサイズ時のみ計測・ドラッグ中同期リフロー 0 回）
+ * ========================================================================== */
+
 /**
- * ============================================================================
- * 3. 「閉」ボタン専用・親指接触即応バインド（bindInstantCloseButton）
- *    - 化け物を確実に防ぐため touchstart / mousedown 瞬間に遅延ゼロで扉閉鎖を実行
- *    - 8イベント stopPropagation()・幽霊タッチ自己修復・550msゴーストマウス遮断・安全キャンセル完備
- * ============================================================================
- * @param {HTMLElement|null} el
- * @param {() => boolean} onCloseDoor
+ * フローティング仮想ジョグのベース／ノブ寸法および視覚半径キャッシュを更新する
+ * ※リサイズ時（updateLayout 完了後）およびキャッシュ未初期化時のみ呼び出し、通常タッチ・ドラッグ中は一切呼ばない
  */
-function bindInstantCloseButton(el, onCloseDoor) {
-    if (!el || typeof onCloseDoor !== 'function') return;
+export function refreshInputRects() {
+  const baseEl = uiRefs.jogBase;
+  const knobEl = uiRefs.jogKnob;
 
-    boundCloseBtnEl = el;
-    let activeTouchId = null;
-    let isMouseDown = false;
-    let lastTriggerMs = -10000;
+  const baseSize = (baseEl && baseEl.offsetWidth > 0) ? baseEl.offsetWidth : 92;
+  const knobSize = (knobEl && knobEl.offsetWidth > 0) ? knobEl.offsetWidth : 40;
+  const rawMaxRadius = Math.max(20, (baseSize - knobSize) * 0.5 + 4);
+  const visualMaxRadius = Math.min(JOG_VISUAL_MAX_RADIUS_PX, rawMaxRadius);
 
-    const clearFeedbackTimer = () => {
-        if (closeBtnFeedbackTimerId !== null) {
-            clearTimeout(closeBtnFeedbackTimerId);
-            closeBtnFeedbackTimerId = null;
-        }
-    };
+  jogMetricsCache.baseSize = baseSize;
+  jogMetricsCache.halfBase = baseSize * 0.5;
+  jogMetricsCache.knobSize = knobSize;
+  jogMetricsCache.visualMaxRadius = visualMaxRadius;
+  jogMetricsCache.valid = true;
+}
 
-    const cancelCloseTracking = () => {
-        activeTouchId = null;
-        isMouseDown = false;
-        clearFeedbackTimer();
-        el.classList.remove('pressed');
-    };
+/* ============================================================================
+ * 4. フローティング仮想ジョグ操作（純十字4方向・±6°ヒステリシス・32pxソフト追従アンカー・GPU translate3d）
+ * ========================================================================== */
 
-    const triggerInstantClose = () => {
-        if (!worldState.hud.closeBtnEnabled) return;
-        const now = performance.now();
-        if (now - lastTriggerMs < 180) return;
-
-        const accepted = onCloseDoor();
-        if (accepted) {
-            lastTriggerMs = now;
-            el.classList.add('pressed');
-            clearFeedbackTimer();
-            closeBtnFeedbackTimerId = setTimeout(() => {
-                closeBtnFeedbackTimerId = null;
-                el.classList.remove('pressed');
-            }, INPUT_CONFIG.CLOSE_BTN_PRESS_FEEDBACK_MS);
-        }
-    };
-
-    // --- タッチ系4イベント ---
-    el.addEventListener('touchstart', (e) => {
-        e.stopPropagation();
-        lastTouchWallMs = performance.now();
-
-        // 幽霊タッチID自己修復
-        if (activeTouchId !== null && !hasTouchWithId(e.touches, activeTouchId)) {
-            activeTouchId = null;
-        }
-        if (activeTouchId !== null) return;
-
-        const touch = e.changedTouches && e.changedTouches[0];
-        if (!touch) return;
-
-        activeTouchId = touch.identifier;
-        if (e.cancelable) e.preventDefault();
-        triggerInstantClose();
-    }, { passive: false });
-
-    el.addEventListener('touchmove', (e) => {
-        e.stopPropagation();
-    }, { passive: true });
-
-    el.addEventListener('touchend', (e) => {
-        e.stopPropagation();
-        lastTouchWallMs = performance.now();
-        if (activeTouchId !== null && findTouchById(e.changedTouches, activeTouchId)) {
-            activeTouchId = null;
-        }
-    }, { passive: true });
-
-    el.addEventListener('touchcancel', (e) => {
-        e.stopPropagation();
-        cancelCloseTracking();
-    }, { passive: true });
-
-    // --- マウス系4イベント（550msゴーストマウス遮断） ---
-    el.addEventListener('mousedown', (e) => {
-        e.stopPropagation();
-        if (isGhostMouseEvent() || e.button !== 0) return;
-        isMouseDown = true;
-        triggerInstantClose();
-    });
-
-    el.addEventListener('mousemove', (e) => {
-        e.stopPropagation();
-    });
-
-    el.addEventListener('mouseup', (e) => {
-        e.stopPropagation();
-        isMouseDown = false;
-    });
-
-    el.addEventListener('mouseleave', (e) => {
-        e.stopPropagation();
-        isMouseDown = false;
-    });
-
-    el.addEventListener('click', (e) => {
-        e.stopPropagation();
-    });
-
-    registeredInputResetters.push(cancelCloseTracking);
+/**
+ * ジョグの見た目（ベース表示・ノブ位置・4方向ドット）を待機非表示状態へ戻す
+ * @param {boolean} [parkOffscreen=false] true で完全に画面外へ退避（resetInputState 用）
+ */
+function resetJogVisual(parkOffscreen = false) {
+  if (uiRefs.jogBase) {
+    uiRefs.jogBase.classList.remove('is-active');
+    if (parkOffscreen) {
+      uiRefs.jogBase.style.transform = 'translate3d(-9999px, -9999px, 0)';
+    }
+  }
+  if (uiRefs.jogKnob) {
+    uiRefs.jogKnob.style.transform = 'translate3d(-50%, -50%, 0)';
+  }
+  setJogDotsState(0, 0);
 }
 
 /**
- * ============================================================================
- * 4. 入力状態の一括初期化（設計書 第7章 7.5：ゲームオーバー・リトライ・離脱時必須）
- * ============================================================================
+ * 動的アンカー座標 (jogAnchorX, jogAnchorY) を GPU translate3d でベース要素へ反映（リフローゼロ）
+ */
+function applyJogBaseTransform() {
+  if (!uiRefs.jogBase) return;
+  const bx = Math.round((jogAnchorX - jogMetricsCache.halfBase) * 10) / 10;
+  const by = Math.round((jogAnchorY - jogMetricsCache.halfBase) * 10) / 10;
+  uiRefs.jogBase.style.transform = `translate3d(${bx}px, ${by}px, 0)`;
+}
+
+/**
+ * 動的アンカー基準で純十字4方向出力（±6°ヒステリシス）・ソフト追従アンカー（32px・画面内安全クランプ）・
+ * ソフト十字ガイドノブ表示（副軸 35% 減衰）を計算適用する（同期リフロー 0 回）
+ * @param {number} clientX
+ * @param {number} clientY
+ */
+function updateJogFromClientPoint(clientX, clientY) {
+  const visualMaxRadius = jogMetricsCache.visualMaxRadius;
+  const safeClientX = safeFinite(clientX, jogAnchorX);
+  const safeClientY = safeFinite(clientY, jogAnchorY);
+
+  let dx = safeClientX - jogAnchorX;
+  let dy = safeClientY - jogAnchorY;
+  let dist = Math.hypot(dx, dy);
+
+  // ソフト追従アンカー（32px）：長距離ドラッグでも基準点が取り残されず即座に90°切り返し可能（画面端安全クランプ付）
+  if (dist > JOG_FOLLOW_RADIUS_PX && dist > 0.0001) {
+    const excess = dist - JOG_FOLLOW_RADIUS_PX;
+    const invDistShift = 1 / dist;
+    const vw = Math.max(1, safeFinite(viewportState.w, 390));
+    const vh = Math.max(1, safeFinite(viewportState.h, 844));
+    const topGuardY = safeFinite(viewportState.topOccPx, 82) + 4;
+    const padX = Math.min(jogMetricsCache.halfBase, vw * 0.4);
+    const padY = Math.min(jogMetricsCache.halfBase, Math.max(0, (vh - topGuardY) * 0.4));
+
+    jogAnchorX = clamp(jogAnchorX + dx * invDistShift * excess, padX, Math.max(padX, vw - padX));
+    jogAnchorY = clamp(jogAnchorY + dy * invDistShift * excess, topGuardY + padY, Math.max(topGuardY + padY, vh - padY));
+
+    dx = safeClientX - jogAnchorX;
+    dy = safeClientY - jogAnchorY;
+    dist = Math.hypot(dx, dy);
+  }
+
+  applyJogBaseTransform();
+
+  // 純十字4方向量子化（±6°ヒステリシス：継続維持角 51°・180°反転は signX/signY 即時反映で遊び 0°）
+  if (dist <= JOG_DEADZONE_PX) {
+    jogPrimaryAxis = null;
+    jogMoveX = 0;
+    jogMoveY = 0;
+  } else {
+    const nx = dx;
+    const ny = -dy; // 上方向が +1
+    const signX = nx >= 0 ? 1 : -1;
+    const signY = ny >= 0 ? 1 : -1;
+    const qAngleDeg = Math.atan2(Math.abs(ny), Math.abs(nx)) * RAD_TO_DEG;
+
+    if (jogPrimaryAxis === 'x') {
+      if (qAngleDeg > (45.0 + JOG_HYSTERESIS_DEG)) {
+        jogPrimaryAxis = 'y';
+      }
+    } else if (jogPrimaryAxis === 'y') {
+      if (qAngleDeg < (45.0 - JOG_HYSTERESIS_DEG)) {
+        jogPrimaryAxis = 'x';
+      }
+    } else {
+      jogPrimaryAxis = qAngleDeg <= 45.0 ? 'x' : 'y';
+    }
+
+    if (jogPrimaryAxis === 'x') {
+      jogMoveX = signX;
+      jogMoveY = 0;
+    } else {
+      jogMoveX = 0;
+      jogMoveY = signY;
+    }
+  }
+
+  // ノブの視覚位置（ベース中心からの相対座標を visualMaxRadius 内へクランプ＋確定主軸基準の副軸 35% ソフト十字ガイド）
+  let knobDx = dx;
+  let knobDy = dy;
+  if (dist > visualMaxRadius && dist > 0.0001) {
+    const scale = visualMaxRadius / dist;
+    knobDx *= scale;
+    knobDy *= scale;
+  }
+
+  if (jogPrimaryAxis === 'x') {
+    knobDy *= JOG_KNOB_SECONDARY_DAMP;
+  } else if (jogPrimaryAxis === 'y') {
+    knobDx *= JOG_KNOB_SECONDARY_DAMP;
+  }
+
+  if (uiRefs.jogKnob) {
+    const rdx = Math.round(knobDx * 10) / 10;
+    const rdy = Math.round(knobDy * 10) / 10;
+    uiRefs.jogKnob.style.transform = `translate3d(calc(-50% + ${rdx}px), calc(-50% + ${rdy}px), 0)`;
+  }
+
+  syncDirectionalInput();
+}
+
+/**
+ * フローティング仮想ジョグの開始処理（触れた座標を原点に即出現・初期 dist=0 で誤移動ゼロ）
+ * @param {number} clientX
+ * @param {number} clientY
+ */
+function beginJogAt(clientX, clientY) {
+  if (!jogMetricsCache.valid) {
+    refreshInputRects();
+  }
+  jogAnchorX = safeFinite(clientX, 0);
+  jogAnchorY = safeFinite(clientY, 0);
+  jogPrimaryAxis = null;
+  jogMoveX = 0;
+  jogMoveY = 0;
+
+  applyJogBaseTransform();
+  if (uiRefs.jogKnob) {
+    uiRefs.jogKnob.style.transform = 'translate3d(-50%, -50%, 0)';
+  }
+  if (uiRefs.jogBase) {
+    uiRefs.jogBase.classList.add('is-active');
+  }
+  syncDirectionalInput();
+}
+
+/**
+ * 仮想ジョグの安全キャンセル／終了（誤入力・固着をゼロ化）
+ */
+function cancelJog() {
+  jogTouchId = null;
+  jogMouseActive = false;
+  jogPrimaryAxis = null;
+  jogMoveX = 0;
+  jogMoveY = 0;
+  resetJogVisual(false);
+  syncDirectionalInput();
+}
+
+/* ============================================================================
+ * 5. 爆弾設置（A）＆ リモコン起爆（B）ボタン操作（独立指追跡・中断安全キャンセル）
+ * ========================================================================== */
+
+/**
+ * Aボタン（爆弾設置）押下開始
+ */
+function pressBomb() {
+  if (!canAcceptGameplayInput()) return;
+  if (uiRefs.btnBomb) uiRefs.btnBomb.classList.add('pressed');
+  inputState.bombPressed = true;
+  inputState.bombHeld = true;
+}
+
+/**
+ * Aボタン（爆弾設置）通常離脱
+ */
+function releaseBomb() {
+  bombTouchId = null;
+  bombMouseActive = false;
+  if (uiRefs.btnBomb) uiRefs.btnBomb.classList.remove('pressed');
+  inputState.bombHeld = false;
+}
+
+/**
+ * Aボタン（爆弾設置）安全キャンセル（touchcancel / blur 時に先行予約も即破棄）
+ */
+function cancelBomb() {
+  bombTouchId = null;
+  bombMouseActive = false;
+  if (uiRefs.btnBomb) uiRefs.btnBomb.classList.remove('pressed');
+  inputState.bombHeld = false;
+  inputState.bombPressed = false;
+}
+
+/**
+ * Bボタン（リモコン起爆）押下開始
+ */
+function pressRemote() {
+  if (!canAcceptGameplayInput()) return;
+  if (uiRefs.btnRemote) uiRefs.btnRemote.classList.add('pressed');
+  inputState.remotePressed = true;
+  inputState.remoteHeld = true;
+}
+
+/**
+ * Bボタン（リモコン起爆）通常離脱
+ */
+function releaseRemote() {
+  remoteTouchId = null;
+  remoteMouseActive = false;
+  if (uiRefs.btnRemote) uiRefs.btnRemote.classList.remove('pressed');
+  inputState.remoteHeld = false;
+}
+
+/**
+ * Bボタン（リモコン起爆）安全キャンセル（touchcancel / blur 時に遅れ暴発を 0% に遮断）
+ */
+function cancelRemote() {
+  remoteTouchId = null;
+  remoteMouseActive = false;
+  if (uiRefs.btnRemote) uiRefs.btnRemote.classList.remove('pressed');
+  inputState.remoteHeld = false;
+  inputState.remotePressed = false;
+}
+
+/* ============================================================================
+ * 6. 一括状態リセット（resetInputState：第7章 7.4 必須規格）
+ * ========================================================================== */
+
+/**
+ * すべてのタッチ追跡ID・マウス状態・キーボード状態・視覚状態・先行予約を完全初期化する
+ * リトライ・ステージ遷移・ゲームオーバー・メニュー／デバッグ展開・リサイズ・BG離脱時に呼び出す
  */
 export function resetInputState() {
-    for (let i = 0; i < registeredInputResetters.length; i++) {
-        const fn = registeredInputResetters[i];
-        if (typeof fn === 'function') {
-            fn();
-        }
+  jogTouchId = null;
+  jogMouseActive = false;
+  jogPrimaryAxis = null;
+  jogMoveX = 0;
+  jogMoveY = 0;
+
+  bombTouchId = null;
+  bombMouseActive = false;
+  remoteTouchId = null;
+  remoteMouseActive = false;
+
+  for (const code in keyPressedMap) {
+    keyPressedMap[code] = false;
+  }
+
+  resetInputFields();
+  resetJogVisual(true);
+  if (uiRefs.btnBomb) uiRefs.btnBomb.classList.remove('pressed');
+  if (uiRefs.btnRemote) uiRefs.btnRemote.classList.remove('pressed');
+}
+
+/* ============================================================================
+ * 7. iPhone 誤拡大・長押し・300ms ダブルタップ遮断（第7章 7.1 厳守）
+ * ========================================================================== */
+
+/**
+ * iOS WebKit の不要ジェスチャー（ピンチ・長押しコンテキスト・300ms ダブルタップ拡大）を遮断
+ * ※ button, [role="button"], input, textarea, canvas は必ず除外して UI・連打競合を防ぐ
+ */
+function bindIOSGestureMask() {
+  const prevent = (e) => {
+    if (e && e.cancelable) e.preventDefault();
+  };
+
+  document.addEventListener('gesturestart', prevent, { passive: false });
+  document.addEventListener('gesturechange', prevent, { passive: false });
+  document.addEventListener('gestureend', prevent, { passive: false });
+  window.addEventListener('contextmenu', prevent, { passive: false });
+
+  let lastTouchEndAt = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    const target = e.target && typeof e.target.closest === 'function' ? e.target : null;
+    if (
+      now - lastTouchEndAt <= 300 &&
+      (!target || !target.closest('button, [role="button"], input, textarea, canvas'))
+    ) {
+      if (e.cancelable) e.preventDefault();
     }
-    if (closeBtnFeedbackTimerId !== null) {
-        clearTimeout(closeBtnFeedbackTimerId);
-        closeBtnFeedbackTimerId = null;
+    lastTouchEndAt = now;
+  }, { passive: false });
+}
+
+/* ============================================================================
+ * 8. フローティング仮想ジョグ・アクションボタン・キーボード・フェイルセーフ一括バインド
+ * ========================================================================== */
+
+/**
+ * TouchList 内から指定 identifier の Touch を高速検索
+ * @param {TouchList|null|undefined} touchList
+ * @param {number|null} id
+ * @returns {Touch|null}
+ */
+function findTouchById(touchList, id) {
+  if (!touchList || id === null) return null;
+  for (let i = 0; i < touchList.length; i++) {
+    if (touchList[i].identifier === id) {
+      return touchList[i];
     }
-    if (boundCloseBtnEl) {
-        boundCloseBtnEl.classList.remove('pressed');
-    }
+  }
+  return null;
 }
 
 /**
- * ============================================================================
- * 5. アプリ全入力の初期化エントリ（main.jsからDOMマウント直後に1回呼び出し）
- * ============================================================================
- * @param {{
- *   refs: {
- *     startBtn: HTMLElement|null,
- *     retryBtn: HTMLElement|null,
- *     playAgainBtn: HTMLElement|null,
- *     closeBtn: HTMLElement|null,
- *     soundBtn: HTMLElement|null
- *   },
- *   onStartGame: () => void,
- *   onCloseDoor: () => boolean,
- *   onToggleSound: () => void
- * }} params
+ * 画面全域フリー位置フローティング仮想ジョグ（#app-root バブリング段階）へ単一指追跡タッチ＆マウスをバインド
+ * ※audio.js の復帰キャプチャ（window capture:true）および各ボタン（stopPropagation）と完全非干渉
  */
-export function initInput({ refs, onStartGame, onCloseDoor, onToggleSound }) {
-    bindGlobalMasksAndAudioRecovery();
-    if (!refs) return;
+function bindJogControls() {
+  const root = uiRefs.appRoot;
+  if (!root) return;
 
-    // 開始 / もう一度（リトライ・クリア後再挑戦）
-    bindSafeTap(refs.startBtn, onStartGame);
-    bindSafeTap(refs.retryBtn, onStartGame);
-    bindSafeTap(refs.playAgainBtn, onStartGame);
+  root.addEventListener('touchstart', (e) => {
+    lastTouchTimeMs = Date.now();
+    if (!canAcceptGameplayInput()) return;
 
-    // 音量トグルボタン（同期タップ内でaudioEngine.toggleSound()を確実に実行）
-    bindSafeTap(refs.soundBtn, onToggleSound, { debounceMs: 220 });
+    // 単一操作指追跡＋幽霊タッチ ID 自己修復（画面上に存在しない ID は自動解放して新規タッチを受理）
+    if (jogTouchId !== null) {
+      if (findTouchById(e.touches, jogTouchId)) return;
+      cancelJog();
+    }
+    if (!e.changedTouches || e.changedTouches.length === 0) return;
 
-    // 「閉」ボタン（接触即応）
-    bindInstantCloseButton(refs.closeBtn, onCloseDoor);
+    // A/Bボタン追跡中以外の最初の有効タッチを選出（除外UI・HUD上端は完全スキップ）
+    let picked = null;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const cand = e.changedTouches[i];
+      if (cand.identifier === bombTouchId || cand.identifier === remoteTouchId) continue;
+      if (shouldIgnoreFloatingJogStart(cand.target || e.target, cand.clientY)) continue;
+      picked = cand;
+      break;
+    }
+    if (!picked) return;
+
+    if (e.cancelable) e.preventDefault();
+    jogTouchId = picked.identifier;
+    beginJogAt(picked.clientX, picked.clientY);
+  }, { passive: false });
+
+  root.addEventListener('touchmove', (e) => {
+    if (jogTouchId === null) return;
+    const t = findTouchById(e.changedTouches, jogTouchId);
+    if (!t) return;
+    if (e.cancelable) e.preventDefault();
+    updateJogFromClientPoint(t.clientX, t.clientY);
+  }, { passive: false });
+
+  root.addEventListener('touchend', (e) => {
+    lastTouchTimeMs = Date.now();
+    if (jogTouchId === null) return;
+    const t = findTouchById(e.changedTouches, jogTouchId);
+    if (!t) return;
+    if (e.cancelable) e.preventDefault();
+    cancelJog();
+  }, { passive: false });
+
+  root.addEventListener('touchcancel', (e) => {
+    lastTouchTimeMs = Date.now();
+    if (jogTouchId === null) return;
+    const t = findTouchById(e.changedTouches, jogTouchId);
+    if (!t) return;
+    cancelJog();
+  }, { passive: true });
+
+  // PC ブラウザ確認用マウス操作（除外UI・HUD上端では開始しない）
+  root.addEventListener('mousedown', (e) => {
+    if (isGhostMouseEvent() || e.button !== 0) return;
+    if (!canAcceptGameplayInput()) return;
+    if (shouldIgnoreFloatingJogStart(e.target, e.clientY)) return;
+    e.preventDefault();
+    jogMouseActive = true;
+    beginJogAt(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!jogMouseActive) return;
+    if (e.buttons === 0) {
+      cancelJog();
+      return;
+    }
+    updateJogFromClientPoint(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (jogMouseActive) {
+      cancelJog();
+    }
+  });
+}
+
+/**
+ * 爆弾設置（A）＆ リモコン起爆（B）ボタンへ独立指IDマルチタッチ＆マウスイベントをバインド（幽霊タッチ ID 自己修復付）
+ */
+function bindActionButtons() {
+  const btnBomb = uiRefs.btnBomb;
+  const btnRemote = uiRefs.btnRemote;
+
+  if (btnBomb) {
+    btnBomb.addEventListener('touchstart', (e) => {
+      lastTouchTimeMs = Date.now();
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      if (!canAcceptGameplayInput()) return;
+      if (bombTouchId !== null) {
+        if (findTouchById(e.touches, bombTouchId)) return;
+        cancelBomb();
+      }
+      if (!e.changedTouches || e.changedTouches.length === 0) return;
+      bombTouchId = e.changedTouches[0].identifier;
+      pressBomb();
+    }, { passive: false });
+
+    btnBomb.addEventListener('touchend', (e) => {
+      lastTouchTimeMs = Date.now();
+      if (bombTouchId === null) return;
+      if (!findTouchById(e.changedTouches, bombTouchId)) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      releaseBomb();
+    }, { passive: false });
+
+    btnBomb.addEventListener('touchcancel', (e) => {
+      lastTouchTimeMs = Date.now();
+      if (bombTouchId === null) return;
+      if (!findTouchById(e.changedTouches, bombTouchId)) return;
+      e.stopPropagation();
+      cancelBomb();
+    }, { passive: true });
+
+    btnBomb.addEventListener('mousedown', (e) => {
+      if (isGhostMouseEvent() || e.button !== 0) return;
+      if (!canAcceptGameplayInput()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      bombMouseActive = true;
+      pressBomb();
+    });
+  }
+
+  if (btnRemote) {
+    btnRemote.addEventListener('touchstart', (e) => {
+      lastTouchTimeMs = Date.now();
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      if (!canAcceptGameplayInput()) return;
+      if (remoteTouchId !== null) {
+        if (findTouchById(e.touches, remoteTouchId)) return;
+        cancelRemote();
+      }
+      if (!e.changedTouches || e.changedTouches.length === 0) return;
+      remoteTouchId = e.changedTouches[0].identifier;
+      pressRemote();
+    }, { passive: false });
+
+    btnRemote.addEventListener('touchend', (e) => {
+      lastTouchTimeMs = Date.now();
+      if (remoteTouchId === null) return;
+      if (!findTouchById(e.changedTouches, remoteTouchId)) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      releaseRemote();
+    }, { passive: false });
+
+    btnRemote.addEventListener('touchcancel', (e) => {
+      lastTouchTimeMs = Date.now();
+      if (remoteTouchId === null) return;
+      if (!findTouchById(e.changedTouches, remoteTouchId)) return;
+      e.stopPropagation();
+      cancelRemote();
+    }, { passive: true });
+
+    btnRemote.addEventListener('mousedown', (e) => {
+      if (isGhostMouseEvent() || e.button !== 0) return;
+      if (!canAcceptGameplayInput()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      remoteMouseActive = true;
+      pressRemote();
+    });
+  }
+
+  // マウスボタン枠外離脱フェイルセーフ
+  window.addEventListener('mouseup', () => {
+    if (bombMouseActive) releaseBomb();
+    if (remoteMouseActive) releaseRemote();
+  });
+}
+
+/**
+ * PC 確認用キーボード入力バインド（INPUT/TEXTAREA フォーカス中は完全非干渉）
+ */
+function bindKeyboardControls() {
+  window.addEventListener('keydown', (e) => {
+    if (isTextInputFocused()) return;
+
+    const code = e.code;
+    if (
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'Space'
+    ) {
+      if (e.cancelable) e.preventDefault();
+    }
+
+    if (!canAcceptGameplayInput()) return;
+
+    if (!keyPressedMap[code]) {
+      if (code === 'Space' || code === 'KeyZ' || code === 'KeyJ') {
+        inputState.bombPressed = true;
+        inputState.bombHeld = true;
+      } else if (code === 'KeyX' || code === 'KeyK' || code === 'ShiftLeft' || code === 'ShiftRight') {
+        inputState.remotePressed = true;
+        inputState.remoteHeld = true;
+      }
+    }
+
+    keyPressedMap[code] = true;
+    syncDirectionalInput();
+  });
+
+  window.addEventListener('keyup', (e) => {
+    const code = e.code;
+    keyPressedMap[code] = false;
+    if (code === 'Space' || code === 'KeyZ' || code === 'KeyJ') {
+      inputState.bombHeld = false;
+    } else if (code === 'KeyX' || code === 'KeyK' || code === 'ShiftLeft' || code === 'ShiftRight') {
+      inputState.remoteHeld = false;
+    }
+    syncDirectionalInput();
+  });
+}
+
+/**
+ * グローバル安全キャンセル＆フェイルセーフ監視（通知・アプリ切替・指0本検出で固着/誤発射根絶）
+ */
+function bindGlobalCancelFailsafes() {
+  // 画面外で指を離した場合の個別指ID追尾解放（バブリング段階で受け、操作ボタン側の preventDefault を妨害しない）
+  window.addEventListener('touchend', (e) => {
+    lastTouchTimeMs = Date.now();
+    if (jogTouchId !== null && findTouchById(e.changedTouches, jogTouchId)) {
+      cancelJog();
+    }
+    if (bombTouchId !== null && findTouchById(e.changedTouches, bombTouchId)) {
+      releaseBomb();
+    }
+    if (remoteTouchId !== null && findTouchById(e.changedTouches, remoteTouchId)) {
+      releaseRemote();
+    }
+    // 画面上の指が 0 本になった瞬間の完全安全解放
+    if (!e.touches || e.touches.length === 0) {
+      if (jogTouchId !== null) cancelJog();
+      if (bombTouchId !== null) releaseBomb();
+      if (remoteTouchId !== null) releaseRemote();
+    }
+  }, { passive: true, capture: false });
+
+  // 操作中断イベント（touchcancel）は必ず誤発射しない専用キャンセルへ委譲（バブリング段階）
+  window.addEventListener('touchcancel', (e) => {
+    lastTouchTimeMs = Date.now();
+    if (jogTouchId !== null && findTouchById(e.changedTouches, jogTouchId)) {
+      cancelJog();
+    }
+    if (bombTouchId !== null && findTouchById(e.changedTouches, bombTouchId)) {
+      cancelBomb();
+    }
+    if (remoteTouchId !== null && findTouchById(e.changedTouches, remoteTouchId)) {
+      cancelRemote();
+    }
+    if (!e.touches || e.touches.length === 0) {
+      cancelJog();
+      cancelBomb();
+      cancelRemote();
+    }
+  }, { passive: true, capture: false });
+
+  // アプリ切替・通知割り込み・タブ非表示時は全入力を安全キャンセル（誤発射ゼロ）
+  window.addEventListener('blur', resetInputState);
+  window.addEventListener('pagehide', resetInputState);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      resetInputState();
+    }
+  });
+}
+
+/* ============================================================================
+ * 9. 公開初期化 API（main.js から mountDOM() 完了後に1回だけ呼び出し）
+ * ========================================================================== */
+
+/**
+ * 全入力制御・iOS ジェスチャーマスク・ジョグ寸法キャッシュを単一登録で初期化する
+ */
+export function initInput() {
+  if (isInputInitialized) return;
+  isInputInitialized = true;
+
+  bindIOSGestureMask();
+  bindJogControls();
+  bindActionButtons();
+  bindKeyboardControls();
+  bindGlobalCancelFailsafes();
+  refreshInputRects();
 }
