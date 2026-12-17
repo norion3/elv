@@ -1,9 +1,11 @@
 /**
  * constants.js
- * @version v15.0 (RealHood Third Eye & Identification Polish - Phase 1)
+ * @version v16.0 (Real Trio Rush & 6-Mode Formation - Phase 1)
  * @changes
- *   - [v15.0] キャッシュバージョン MODULE_VER を '15' へ更新
- *   - [v15.0] 布を被った化け物(ENTITY_KIND.REAL_HOOD)の額の第三の目追加に伴い、MONSTER_TIPS[ENTITY_KIND.REAL_HOOD] を「ボロ布と額の第三の目を見たらすぐ「閉」を押しましょう。」へ更新
+ *   - [v16.0] キャッシュバージョン MODULE_VER を '16' へ更新
+ *   - [v15.0] (RealHood Third Eye & Identification Polish - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '15' へ更新
+ *            - 布を被った化け物(ENTITY_KIND.REAL_HOOD)の額の第三の目追加に伴い、MONSTER_TIPS[ENTITY_KIND.REAL_HOOD] を「ボロ布と額の第三の目を見たらすぐ「閉」を押しましょう。」へ更新
  *   - [v14.0] (Realistic Elevator Door Audio - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '14' へ更新
  *   - [v13.0] (Mimic Reveal Timing & Tension Rebalance - Phase 1)
@@ -56,7 +58,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '15';
+export const MODULE_VER = '16';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
