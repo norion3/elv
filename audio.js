@@ -1,10 +1,13 @@
 /**
  * audio.js
- * @version v14.0 (Realistic Elevator Door Audio - Phase 2)
+ * @version v18.0 (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 3)
  * @changes
- *   - [v14.0] SOUND_RECIPES.doorSlide を古びた高層ビルの重厚な鉄扉向け 5 レイヤー構成へ刷新（SF高音撤廃・glassImpact の約 60% 音圧抑制・重いレール＆ローラー走行音の閉鎖瞬間急停止・古い扉駆動モーター減速・鉄扉衝突「ドスン」・ゴムパッキン＆鉄箱胴鳴り・+48ms 後の低い電磁ロック「…ガタン」、および控えめな開放音へ統一）
- *   - [v14.0] playDoorSlide(isOpening, delaySec = 0, durationScale = 1.0) へ後方互換の物理スケール同期引数を追加し、専用サブゲイン doorBus による 15ms クリーン上書き停止機構および最長ノード終了時の完全解放を実装
- *   - [v14.0] stopAllLoops() および playJumpscare() 冒頭へアクティブ扉音の即時停止(_stopActiveDoorSlide(true))を追加し、離脱・ミュート・侵入ジャンプスケア中の予約済み扉音漏れを完全に遮断（他の全音種・ループ・5経路復旧ロジックは完全無変更）
+ *   - [v18.0] 新規リアルフォーリー音響モジュール(audio_foley.js)を循環参照ゼロで受け入れる registerFoleyProvider(provider) を追加
+ *   - [v18.0] _startElevatorHumDirect({nodes, mainGain}共有) / playDing / playDoorSlide(doorBus＆session＆finalizeSession共有) / playGlassImpact(人間ノック時) / playFootstep(スロットリング・密度減衰・パン共有) / playTransformHorror の6箇所へ安全なフォーリー委譲フックを追加（未登録時は既存音へ自動フォールバック・他の全音種・ループ・5経路復旧ロジックは完全無変更）
+ *   - [v14.0] (Realistic Elevator Door Audio - Phase 2)
+ *            - SOUND_RECIPES.doorSlide を古びた高層ビルの重厚な鉄扉向け 5 レイヤー構成へ刷新（SF高音撤廃・glassImpact の約 60% 音圧抑制・重いレール＆ローラー走行音の閉鎖瞬間急停止・古い扉駆動モーター減速・鉄扉衝突「ドスン」・ゴムパッキン＆鉄箱胴鳴り・+48ms 後の低い電磁ロック「…ガタン」、および控えめな開放音へ統一）
+ *            - playDoorSlide(isOpening, delaySec = 0, durationScale = 1.0) へ後方互換の物理スケール同期引数を追加し、専用サブゲイン doorBus による 15ms クリーン上書き停止機構および最長ノード終了時の完全解放を実装
+ *            - stopAllLoops() および playJumpscare() 冒頭へアクティブ扉音の即時停止(_stopActiveDoorSlide(true))を追加し、離脱・ミュート・侵入ジャンプスケア中の予約済み扉音漏れを完全に遮断（他の全音種・ループ・5経路復旧ロジックは完全無変更）
  *   - [v4.0] (New Monsters: Drop Lurker & Sprinter - Phase 2)
  *            - 拡張音響モジュール(audio_extra.js)へ安全に再生コンテキスト・バス・ノイズ・ステレオパン・ダッキング機能を提供する _getExtraPlayContext() を追加（事前確保オブジェクト再利用でGCゼロ）
  *            - 新系統ジャンプスケア音(CEILING_DROP / SPEED_BLUR)を外部登録・委譲するための registerExtraJumpscareHandler() および playJumpscare() 委譲フックを追加
@@ -453,6 +456,9 @@ class ElevatorAudioEngine {
         this._lastVoidDroneWallMs = 0;
         this._duckingUntilAudioSec = 0;
 
+        /** リアルフォーリー音響プロバイダ(audio_foley.js からの自己登録先) */
+        this._foleyProvider = null;
+
         /** 拡張音響モジュール(audio_extra.js)向けジャンプスケア登録マップ＆再利用コンテキスト */
         this._extraJumpscareHandlers = Object.create(null);
         this._extraCtxBuf = {
@@ -753,9 +759,19 @@ class ElevatorAudioEngine {
 
     /**
      * ========================================================================
-     * 拡張音響モジュール(audio_extra.js)向け 安全アクセサ ＆ 外部登録フック
+     * 拡張音響モジュール(audio_extra.js / audio_foley.js)向け 安全アクセサ ＆ 外部登録フック
      * ========================================================================
      */
+
+    /**
+     * リアルフォーリー音響プロバイダ(audio_foley.js)を登録する
+     * @param {object} provider
+     */
+    registerFoleyProvider(provider) {
+        if (provider && typeof provider === 'object') {
+            this._foleyProvider = provider;
+        }
+    }
 
     /**
      * 拡張音響モジュールへ安全な再生コンテキスト・バス・共通ユーティリティを提供する
@@ -1072,10 +1088,22 @@ class ElevatorAudioEngine {
             this._humStopTimer = null;
         }
 
+        const t0 = ctx.currentTime;
+
+        // リアルフォーリー音響プロバイダ登録時は暗シャフト風圧主役ループへ委譲（ライフサイクルはaudio.js一元管理）
+        if (this._foleyProvider && typeof this._foleyProvider.buildElevatorHum === 'function') {
+            try {
+                const built = this._foleyProvider.buildElevatorHum(ctx, this._loopBus, this._noiseBuffer, t0);
+                if (built && Array.isArray(built.nodes) && built.nodes.length > 0) {
+                    this._humNodes = built.nodes;
+                    this._humGain = built.mainGain || null;
+                    return;
+                }
+            } catch (_) {}
+        }
+
         const r = SOUND_RECIPES.elevatorHum;
         try {
-            const t0 = ctx.currentTime;
-
             const osc1 = ctx.createOscillator();
             const osc2 = ctx.createOscillator();
             const osc3 = ctx.createOscillator();
@@ -1435,6 +1463,11 @@ class ElevatorAudioEngine {
         const ctx = this._getPlayableAudio();
         if (!ctx || !this._sfxBus) return;
         const t0 = ctx.currentTime + Math.max(0, delaySec);
+
+        if (this._foleyProvider && typeof this._foleyProvider.playDing === 'function') {
+            if (this._foleyProvider.playDing(ctx, this._sfxBus, t0)) return;
+        }
+
         const partials = SOUND_RECIPES.ding.partials;
 
         try {
@@ -1504,6 +1537,25 @@ class ElevatorAudioEngine {
                 this._dyingDoorSessions.delete(session);
                 safeDisconnectAll(session.nodes);
             };
+
+            // リアルフォーリー音響プロバイダ登録時は doorBus / session / finalizeSession を共有して委譲
+            if (this._foleyProvider && typeof this._foleyProvider.playDoorSlide === 'function') {
+                const handled = this._foleyProvider.playDoorSlide(
+                    ctx,
+                    doorBus,
+                    this._noiseBuffer,
+                    isOpening,
+                    t0,
+                    scale,
+                    nodes,
+                    finalizeSession
+                );
+                if (handled) return;
+                if (nodes.length > 1) {
+                    this._stopActiveDoorSlide(true);
+                    return;
+                }
+            }
 
             const travelDur = isOpening
                 ? (scale > 1.0
@@ -1832,6 +1884,19 @@ class ElevatorAudioEngine {
                 nSrc.start(t0);
                 nSrc.stop(t0 + r.monsterDur * 0.9);
             } else {
+                if (this._foleyProvider && typeof this._foleyProvider.playHumanGlassKnock === 'function') {
+                    const foleyBus = this._createPanBus(ctx, pan);
+                    if (this._foleyProvider.playHumanGlassKnock(
+                        ctx,
+                        foleyBus.dest,
+                        foleyBus.panner,
+                        this._noiseBuffer,
+                        t0
+                    )) {
+                        return;
+                    }
+                }
+
                 const knocks = r.humanKnockDelays;
                 for (let i = 0; i < knocks.length; i++) {
                     const kt = t0 + knocks[i];
@@ -2148,6 +2213,23 @@ class ElevatorAudioEngine {
         const sideFactor = this._getSideGainFactor(t0);
         const prox = clamp(proximity, 0, 1);
         const baseVol = Math.min(0.24, 0.03 + prox * 0.20) * densityAtten * sideFactor;
+
+        if (this._foleyProvider && typeof this._foleyProvider.playFootstep === 'function') {
+            const foleyBus = this._createPanBus(ctx, pan);
+            if (this._foleyProvider.playFootstep(
+                ctx,
+                foleyBus.dest,
+                foleyBus.panner,
+                this._noiseBuffer,
+                kind,
+                prox,
+                baseVol,
+                t0
+            )) {
+                return;
+            }
+        }
+
         const r = SOUND_RECIPES.footstep;
 
         try {
@@ -2228,6 +2310,12 @@ class ElevatorAudioEngine {
         const r = SOUND_RECIPES.transformHorror;
         const t0 = ctx.currentTime + Math.max(0, delaySec);
         this._triggerDucking(t0, 0.30);
+
+        if (this._foleyProvider && typeof this._foleyProvider.playTransformHorror === 'function') {
+            if (this._foleyProvider.playTransformHorror(ctx, this._sfxBus, this._noiseBuffer, t0)) {
+                return;
+            }
+        }
 
         try {
             const osc1 = ctx.createOscillator();

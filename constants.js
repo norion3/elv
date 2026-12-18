@@ -1,8 +1,11 @@
 /**
  * constants.js
- * @version v17.0 (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 1)
+ * @version v18.0 (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 1)
  * @changes
- *   - [v17.0] キャッシュバージョン MODULE_VER を '17' へ更新
+ *   - [v18.0] キャッシュバージョン MODULE_VER を '18' へ更新
+ *   - [v18.0] ホラーの「間」立て直しのため TIMING.FLOOR_STEP_SEC(0.25 → 0.28)・TIMING.POST_CLOSE_AFTER_HIT_SEC(0.70 → 0.92)・TIMING.POST_CLOSE_HARD_MAX_SEC(2.20 → 2.65) を更新
+ *   - [v17.0] (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '17' へ更新
  *   - [v16.0] (Real Trio Rush & 6-Mode Formation - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '16' へ更新
  *   - [v15.0] (RealHood Third Eye & Identification Polish - Phase 1)
@@ -60,7 +63,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '17';
+export const MODULE_VER = '18';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -77,7 +80,7 @@ export const TIMING = Object.freeze({
     DOOR_CLOSE_SEC: 0.36,
     DOOR_BLOCK_OPEN_THRESHOLD: 0.42,
 
-    FLOOR_STEP_SEC: 0.25,
+    FLOOR_STEP_SEC: 0.28,
     JUMPSCARE_SEC: 1.30,
     CLEAR_MODAL_DELAY_SEC: 1.45,
     CLEAR_DOOR_OPEN_SEC: 0.85,
@@ -88,8 +91,8 @@ export const TIMING = Object.freeze({
     POST_CLOSE_MIN_SEC: 0.85,
     POST_CLOSE_MAX_SEC: 1.45,
     POST_CLOSE_APPROACH_DEPTH: 0.66,
-    POST_CLOSE_AFTER_HIT_SEC: 0.70,
-    POST_CLOSE_HARD_MAX_SEC: 2.20,
+    POST_CLOSE_AFTER_HIT_SEC: 0.92,
+    POST_CLOSE_HARD_MAX_SEC: 2.65,
 
     DROP_CLING_SEC: 0.65,
     DROP_FALL_SEC: 0.34,
