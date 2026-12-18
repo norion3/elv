@@ -1,10 +1,14 @@
 /**
  * simulation.js
- * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 4)
+ * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 8)
  * @changes
- *   - [v20.0] 乗り遅れ暗転中(directorPacing.isAmbushBlackout(sc))は updateEntities()・updateDoorFeints() を先頭で一括凍結し、暗転中への移動・落下・変貌・予兆音・足音・2体目連打/爪擦れ・ドアバタン音漏れを完全遮断
- *   - [v20.0] updateFloorLamps() は暗転中・無音のタメ区間(isAmbushBlackout / isAmbushSilenceHold)のみ SEQUENTIAL_OUT / PASS_OUT の新規球切れを抑止しつつ、末尾の setLampHumLevel() を毎フレーム実行して暗転時の蛍光灯ハム完全無音化＆明転時自動復帰を保証
- *   - [v20.0] updateEntities() にて directorPacing.isAmbushCueMuted(sc)(0.25s〜)で化け物固有予兆音4種を抑止して余韻の無音タメ浸食を根絶し、directorPacing.isAmbushSilenceHold(sc)(0.70s〜0.95s)で足音を抑止して 250ms の完全静寂のタメを 100% 保護（その他の進行・判定・音響ロジックは完全無変更）
+ *   - [v22.0] 5体目のリアル怪物(ENTITY_KIND.REAL_BREAKER)専用の出現分岐を SIDE_DOOR_CONFIG 分岐より前に配置して横ドア軋み音の誤爆を完全防止し、横ドア瞬間全開・audioExtra.playWallBreach() 発火・生々しい建物振動シェイク(time:0.26 / mag:7.5)を実装
+ *   - [v22.0] REAL_BREAKER の破壊出現ステートマシン(breaching：横ドア粉砕 0.32s 踏み込み / 上壁ぶち破り 0.36s 重力落下→着地 audioExtra.playDropThud → chase 猛追)、重い巨体歩幅(stepRate: 6.2)、isBreathCloseKind() 連携、hitGlass 時強制着地＆強シェイク(14)、および専用ジャンプスケア JUMPSCARE_STYLE.REAL_WALL_CRUSH(0.95s 無音カット同期・shakeMagnitude: 16)を追加
+ *   - [v22.0] 2体同時 BANG 時の2回目自動激突連打をフロア全体最大1回(sc.multiBangExtraFired)へ整理し、左右揃い踏みの迫力を保ちつつ4連発の騒がしさを解消（単体 BANG・人間ノック・その他全ロジックは完全無変更）
+ *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 4)
+ *            - 乗り遅れ暗転中(directorPacing.isAmbushBlackout(sc))は updateEntities()・updateDoorFeints() を先頭で一括凍結し、暗転中への移動・落下・変貌・予兆音・足音・2体目連打/爪擦れ・ドアバタン音漏れを完全遮断
+ *            - updateFloorLamps() は暗転中・無音のタメ区間(isAmbushBlackout / isAmbushSilenceHold)のみ SEQUENTIAL_OUT / PASS_OUT の新規球切れを抑止しつつ、末尾の setLampHumLevel() を毎フレーム実行して暗転時の蛍光灯ハム完全無音化＆明転時自動復帰を保証
+ *            - updateEntities() にて directorPacing.isAmbushCueMuted(sc)(0.25s〜)で化け物固有予兆音4種を抑止して余韻の無音タメ浸食を根絶し、directorPacing.isAmbushSilenceHold(sc)(0.70s〜0.95s)で足音を抑止して 250ms の完全静寂のタメを 100% 保護（その他の進行・判定・音響ロジックは完全無変更）
  *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 5)
  *            - 新規演出ディレクターモジュール(director_pacing.js)を Promise.all へ並列ロードし、従来の POST_CLOSE 終了判定(shouldFinishPostClose)・閉鎖後接近速度＆追撃クランプ(getPostCloseEffectiveSpeed / clampAmbushAttackerDepth)・乗り遅れ演出(prepareLeftBehindAmbush / updateLeftBehindAmbush / shouldSuppressHumanSecondKnock)・到着初動静寂(shouldSuppressArrivalFootstep)をすべて directorPacing へ委譲（既存ロジック整理によりファイル肥大化を防止）
  *            - computeLampHumLevel() へ worldState.lightIntensity <= 0.05 時の即時 0 返却ガードを追加し、乗り遅れ暗転中の蛍光灯環境ハム無音化＆明転時自動復帰を updateFloorLamps() と競合ゼロで同期（その他の進行・判定・音響ロジックは完全無変更）
@@ -69,7 +73,7 @@
  *            - setTimeoutを完全廃止し、ジャンプスケア＆1階脱出クリアの余韻遷移をメインループdt駆動へ統一
  *            - 同時発生主役音のWeb Audioクロック遅延分離・POST_CLOSE突進境界(0.55)整合・GCゼロ集計を実装
  *
- * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・遠方ノック・要所ホラー音連携・エンティティ移動・落下＆疾走挙動・擬態変貌・鉄壁防御＆ガラス演出・directorPacing連携・救助/終了判定
+ * 責務：ゲーム開始・階移動・到着・扉開閉・照明/電灯個別制御・ドアフェイント・遠方ノック・要所ホラー音連携・エンティティ移動・破壊＆落下＆疾走挙動・擬態変貌・鉄壁防御＆ガラス演出・directorPacing連携・救助/終了判定
  */
 
 const _Q = new URL(import.meta.url).search;
@@ -120,6 +124,10 @@ const SEQUENTIAL_OUT_STEPS = Object.freeze([
     Object.freeze({ time: 1.30, lampIdx: 2 }),
     Object.freeze({ time: 2.00, lampIdx: 1 })
 ]);
+
+/** REAL_BREAKER の破壊出現所要時間（横ドア破り踏み込み / 上壁ぶち破り重力落下） */
+const BREAKER_DOOR_STUN_SEC = 0.32;
+const BREAKER_UPPER_FALL_SEC = 0.36;
 
 /** 蛍光灯環境ハムの前回送信レベル（不要なAudioParam連続スケジュール防止用） */
 let lastSentLampHumLevel = -1;
@@ -186,6 +194,9 @@ function isBreathCloseKind(ent) {
     }
     if (k === ENTITY_KIND.DROP_LURKER) {
         return ent.dropPhase === 'rush';
+    }
+    if (k === ENTITY_KIND.REAL_BREAKER) {
+        return ent.breachPhase === 'chase';
     }
     return false;
 }
@@ -430,7 +441,7 @@ function arriveAtFloor() {
 }
 
 /**
- * 化け物がエレベーター内へ侵入した瞬間の12系統ジャンプスケア開始
+ * 化け物がエレベーター内へ侵入した瞬間の13系統ジャンプスケア開始
  * @param {object} entity
  */
 function triggerJumpscare(entity) {
@@ -451,7 +462,7 @@ function triggerJumpscare(entity) {
     const style = MONSTER_JUMPSCARE_STYLE[entity.kind] || JUMPSCARE_STYLE.BITE;
     audioEngine.playJumpscare(0, style);
 
-    // 演出系統に応じた画面シェイク強度（静の恐怖は控えめ、落下・高速・襲撃系は強振動）
+    // 演出系統に応じた画面シェイク強度（静の恐怖は控えめ、落下・高速・破壊・襲撃系は強振動）
     if (style === JUMPSCARE_STYLE.PALE_SMILE) {
         worldState.shakeTime = 0.25;
         worldState.shakeMagnitude = 4;
@@ -470,6 +481,9 @@ function triggerJumpscare(entity) {
     } else if (style === JUMPSCARE_STYLE.REAL_WOMAN_SMILE) {
         worldState.shakeTime = 0.96;
         worldState.shakeMagnitude = 11;
+    } else if (style === JUMPSCARE_STYLE.REAL_WALL_CRUSH) {
+        worldState.shakeTime = 0.95;
+        worldState.shakeMagnitude = 16;
     } else if (style === JUMPSCARE_STYLE.CEILING_DROP) {
         worldState.shakeTime = 1.05;
         worldState.shakeMagnitude = 18;
@@ -538,7 +552,7 @@ function onDoorFullyClosed() {
 /**
  * 締め出された化け物・人間が強化ガラス窓へ到達した瞬間の演出処理
  * - 左右窓(glassSide)と窓中央目標レーン(glassTargetLane)を確定保存し、描画・ヒビ・ステレオ定位の左右を完全一致させる
- * - bang：ガラスへ叩きつけ（重低音衝撃＋ヒビ＋画面シェイク／sprinterは強シェイク14・realMimicは12）
+ * - bang：ガラスへ叩きつけ（重低音衝撃＋ヒビ＋画面シェイク／sprinter・realBreakerは強シェイク14・realMimicは12）
  * - stare：叩かずにガラス前でピタッと止まり、静かにこちらを見守る（不協和気配音のみ）
  * @param {object} ent
  * @param {object|null} sc
@@ -575,7 +589,7 @@ function onEntityHitGlass(ent, sc) {
     addGlassImpact(side, ent.isMonster, offsetY, Math.random() * 100);
 
     if (ent.isMonster) {
-        if (ent.kind === ENTITY_KIND.SPRINTER) {
+        if (ent.kind === ENTITY_KIND.SPRINTER || ent.kind === ENTITY_KIND.REAL_BREAKER) {
             worldState.shakeTime = 0.48;
             worldState.shakeMagnitude = 14;
         } else if (ent.kind === ENTITY_KIND.REAL_MIMIC) {
@@ -779,18 +793,27 @@ function updateDoorFeints(sc, dt) {
 }
 
 /**
- * 現在フロアに配置された全エンティティの移動・落下・変貌・ドア開閉・固有予兆音・救助/衝突判定を更新
+ * 現在フロアに配置された全エンティティの移動・破壊・落下・変貌・ドア開閉・固有予兆音・救助/衝突判定を更新
  * @param {object} sc
  * @param {number} dt 固定ステップ秒(1/60)
  */
 function updateEntities(sc, dt) {
-    // 乗り遅れ暗転中(0.62s)は全移動・落下・予兆音・足音・2体目連打＆爪擦れを一括凍結
+    // 乗り遅れ暗転中(0.72s)は全移動・落下・予兆音・足音・2体目連打＆爪擦れを一括凍結
     if (directorPacing.isAmbushBlackout(sc)) return;
 
     const entities = sc.entities;
     let closestMonsterDist = 99;
     const isCueMuted = directorPacing.isAmbushCueMuted(sc);
     const isSilenceHold = directorPacing.isAmbushSilenceHold(sc);
+
+    // 2体同時BANG連打整理用：現在ガラス張り付き中のBANG型化け物数をGCゼロ集計
+    let bangHitMonsterCount = 0;
+    for (let i = 0; i < entities.length; i++) {
+        const e = entities[i];
+        if (!e.entered && !e.takenAway && e.hitGlass && e.isMonster && e.glassBehavior !== GLASS_BEHAVIOR.STARE) {
+            bangHitMonsterCount++;
+        }
+    }
 
     // 扉が「閉まりつつある途中(0.42未満)」または「完全閉鎖直後」は鉄壁ガード成立
     const isDoorBlocking =
@@ -822,17 +845,28 @@ function updateEntities(sc, dt) {
             }
             ent.phase += dt * (ent.isMonster ? 22 : 12);
             ent.bangAccum += dt;
-            // 張り付いた直後にもう一度「ドンッ！」と叩く演出（背後襲撃の無音のタメ区間のみ抑止）
+            // 張り付いた直後にもう一度「ドンッ！」と叩く演出
+            // ※背後襲撃の無音のタメ区間は抑止、2体同時BANG時はフロア全体最大1回へ整理（単体BANG・人間ノックは完全不変）
             if (
                 ent.bangAccum >= 0.48 &&
                 ent.hitGlassTime < 1.1 &&
                 !directorPacing.shouldSuppressHumanSecondKnock(sc, ent)
             ) {
                 ent.bangAccum = 0;
-                audioEngine.playGlassImpact(ent.isMonster, 0, calcPanFromLane(ent.lane));
-                if (ent.isMonster) {
-                    worldState.shakeTime = 0.22;
-                    worldState.shakeMagnitude = 7;
+                if (ent.isMonster && bangHitMonsterCount >= 2) {
+                    if (!sc.multiBangExtraFired) {
+                        sc.multiBangExtraFired = true;
+                        audioEngine.playGlassImpact(true, 0, calcPanFromLane(ent.lane));
+                        worldState.shakeTime = 0.22;
+                        worldState.shakeMagnitude = 7;
+                    }
+                } else {
+                    audioEngine.playGlassImpact(ent.isMonster, 0, calcPanFromLane(ent.lane));
+                    if (ent.isMonster) {
+                        sc.multiBangExtraFired = true;
+                        worldState.shakeTime = 0.22;
+                        worldState.shakeMagnitude = 7;
+                    }
                 }
             }
             continue;
@@ -843,7 +877,24 @@ function updateEntities(sc, dt) {
             if (worldState.state === GAME_STATE.POST_CLOSE) continue;
             if (worldState.openElapsed >= ent.delay) {
                 ent.spawned = true;
-                if (ent.kind === ENTITY_KIND.DROP_LURKER) {
+                if (ent.kind === ENTITY_KIND.REAL_BREAKER) {
+                    // 横ドア軋み音の誤爆を防止する専用破壊出現分岐
+                    ent.breachStarted = true;
+                    ent.breachPhase = 'breaching';
+                    ent.breachTimer = 0;
+                    ent.breachElapsed = 0;
+                    ent.glitchTimer = 0.25;
+                    ent.breachYRatio = (ent.breachType === 'upperWall') ? 0 : 1;
+                    if (SIDE_DOOR_CONFIG[ent.source]) {
+                        sc.doorStates[ent.source] = 1.0;
+                    }
+                    const breachPan = SIDE_DOOR_CONFIG[ent.source]
+                        ? calcPanFromDoor(ent.source)
+                        : calcPanFromLane(ent.lane);
+                    audioExtra.playWallBreach(ent.breachType || 'door', breachPan, 0);
+                    worldState.shakeTime = Math.max(worldState.shakeTime, 0.26);
+                    worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 7.5);
+                } else if (ent.kind === ENTITY_KIND.DROP_LURKER) {
                     ent.dropPhase = 'cling';
                     ent.dropTimer = 0;
                     ent.dropYRatio = 0;
@@ -854,6 +905,11 @@ function updateEntities(sc, dt) {
             } else {
                 continue;
             }
+        }
+
+        // REAL_BREAKER の破壊経過時間（飛散破片・粉塵煙の進行用）
+        if (ent.kind === ENTITY_KIND.REAL_BREAKER && ent.breachStarted) {
+            ent.breachElapsed = (Number.isFinite(ent.breachElapsed) ? ent.breachElapsed : 0) + dt;
         }
 
         // 左右6枚の部屋ドア開閉アニメーション＆廊下中央寄りへのレーン合流
@@ -887,6 +943,40 @@ function updateEntities(sc, dt) {
                     audioExtra.playDropThud(clamp(1 - ent.depth, 0.25, 1), 0, pan);
                     worldState.shakeTime = Math.max(worldState.shakeTime, 0.18);
                     worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 5.5);
+                }
+            }
+
+            if (ent.depth < closestMonsterDist) {
+                closestMonsterDist = ent.depth;
+            }
+            continue;
+        }
+
+        // 壁を破る異質な化け物（realBreaker）の破壊出現ステートマシン（breaching → chase）
+        if (ent.kind === ENTITY_KIND.REAL_BREAKER && ent.breachPhase === 'breaching') {
+            ent.breachTimer += dt;
+            ent.phase += dt * 12;
+
+            if (ent.glitchTimer > 0) {
+                ent.glitchTimer = Math.max(0, ent.glitchTimer - dt);
+            }
+
+            if (ent.breachType === 'upperWall') {
+                const tau = clamp(ent.breachTimer / BREAKER_UPPER_FALL_SEC, 0, 1);
+                ent.breachYRatio = tau * tau;
+                if (ent.breachTimer >= BREAKER_UPPER_FALL_SEC) {
+                    ent.breachPhase = 'chase';
+                    ent.breachTimer = 0;
+                    ent.breachYRatio = 1;
+                    audioExtra.playDropThud(clamp(1 - ent.depth, 0.30, 1), 0, pan);
+                    worldState.shakeTime = Math.max(worldState.shakeTime, 0.22);
+                    worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 6.5);
+                }
+            } else {
+                ent.breachYRatio = 1;
+                if (ent.breachTimer >= BREAKER_DOOR_STUN_SEC) {
+                    ent.breachPhase = 'chase';
+                    ent.breachTimer = 0;
                 }
             }
 
@@ -1021,12 +1111,14 @@ function updateEntities(sc, dt) {
             }
         }
 
-        // 足音生成（左右ステレオパン付き・到着直後 0.32s 静寂保護・無音のタメ区間 0.70s〜0.95s 抑止・sprinter専用連続ダッシュ足音・無音系除外）
+        // 足音生成（左右ステレオパン付き・到着直後 0.32s 静寂保護・無音のタメ区間 0.70s〜0.95s 抑止・sprinter専用連続ダッシュ足音・realBreaker重い歩幅・無音系除外）
         let stepRate = 7.5;
         if (ent.kind === ENTITY_KIND.SPRINTER) {
             stepRate = 14.5;
         } else if (ent.kind === ENTITY_KIND.CRAWLER || ent.kind === ENTITY_KIND.DROP_LURKER) {
             stepRate = 13;
+        } else if (ent.kind === ENTITY_KIND.REAL_BREAKER) {
+            stepRate = 6.2;
         } else if (ent.kind === ENTITY_KIND.HAT_WOMAN) {
             stepRate = 5.5;
         }
@@ -1095,6 +1187,10 @@ function updateEntities(sc, dt) {
                     // 落下未完了でも強制着地状態へ揃え、窓下部張り付きポーズを保証
                     ent.dropPhase = 'rush';
                     ent.dropYRatio = 1;
+                } else if (ent.kind === ENTITY_KIND.REAL_BREAKER) {
+                    // 破壊・落下未完了でも強制着地＆追撃状態へ揃え、窓激突ポーズを保証
+                    ent.breachPhase = 'chase';
+                    ent.breachYRatio = 1;
                 }
                 if (isMimicKind(ent.kind)) {
                     ent.revealed = true;

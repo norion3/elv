@@ -1,9 +1,13 @@
 /**
  * audio_extra.js
- * @version v10.0 (Real Woman & Real Woman Mimic Pair - Phase 2)
+ * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 2)
  * @changes
- *   - [v10.0] リアル女性擬態(realWomanMimic: 女性に化けた異質な化け物)専用の変貌音 playRealWomanMorph(delaySec, pan) を追加し audioExtra へ公開（引き攣った高めの掠れ息＋口が横に裂ける湿ったノイズ＋不協和ストリングス風うなり・単独再生・ステレオ定位・主役ダッキング対応）
- *   - [v10.0] リアル女性擬態専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_WOMAN_SMILE(cutDur: 0.96s／引き攣った掠れ笑い風ノイズ＋耳鳴り高音＋不協和うなり＋監視カメラ砂嵐→無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
+ *   - [v22.0] 5体目のリアル怪物(realBreaker: 壁を破る異質な化け物)専用のホラー破断音 playWallBreach(breachType, pan, delaySec) を追加し audioExtra へ公開（爆発感ゼロの2連破断クラック＋現実音圧の質量衝撃＋瓦礫散乱フォーリー＋極低不協和うなり／上壁破り upperWall 時は 0.32s 以内収束で +0.36s 着地音 playDropThud と完全非衝突）
+ *   - [v22.0] リアル壁破り怪物専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_WALL_CRUSH(cutDur: 0.95s／コンクリート＆鉄骨破砕ノイズ＋極重低音インパクト＋低不協和ドローン＋瓦礫＆監視カメラ砂嵐→無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
+ *   - [v22.0] 全音響横断監査に基づき playRealWomanMorph() の不協和うなりを高い 587/615Hz から低い擦弦帯域(311/330Hz・LPF 820→320Hz・gain: 0.14)へ統一補正しシンセ感を払拭（その他すべての既存音種・ジャンプスケア音は完全無変更）
+ *   - [v10.0] (Real Woman & Real Woman Mimic Pair - Phase 2)
+ *            - リアル女性擬態(realWomanMimic: 女性に化けた異質な化け物)専用の変貌音 playRealWomanMorph(delaySec, pan) を追加し audioExtra へ公開（引き攣った高めの掠れ息＋口が横に裂ける湿ったノイズ＋不協和ストリングス風うなり・単独再生・ステレオ定位・主役ダッキング対応）
+ *            - リアル女性擬態専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_WOMAN_SMILE(cutDur: 0.96s／引き攣った掠れ笑い風ノイズ＋耳鳴り高音＋不協和うなり＋監視カメラ砂嵐→無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
  *   - [v7.0] (Plan A: Real Mimic & Real Human + realHood Polish - Phase 2)
  *            - リアル擬態(realMimic: 人に化けた異質な化け物)の変貌音 playRealMimicMorph(delaySec, pan) を追加し audioExtra へ公開（骨軋み＆顎外れ破裂音＋歪み不協和スイープ＋監視カメラ静電ノイズ・ステレオ定位・主役ダッキング対応）
  *            - リアル擬態専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_JAW_SPLIT(cutDur: 0.94s／顎裂け破裂ノイズ＋重低音インパクト＋歪み絶叫クラスター＋監視カメラ砂嵐→無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
@@ -20,7 +24,7 @@
  *            - 天井軋み音(playCeilingCreak)・落下風切り＋床着地衝撃音(playDropThud)・高速連続ダッシュ足音(playSprintFootstep)を実装（ステレオ定位・聴覚保護・onended完全解放）
  *            - 新2系統ジャンプスケア音(JUMPSCARE_STYLE.CEILING_DROP / JUMPSCARE_STYLE.SPEED_BLUR)を audioEngine.registerExtraJumpscareHandler() へ自己登録
  *
- * 責務：追加化け物（dropLurker / sprinter / realMonster / realHood / realMimic / realWomanMimic）固有の効果音および専用ジャンプスケア音のリアルタイム波形合成
+ * 責務：追加化け物（dropLurker / sprinter / realMonster / realHood / realMimic / realWomanMimic / realBreaker）固有の効果音および専用ジャンプスケア音のリアルタイム波形合成
  *       ※audioEngine._getExtraPlayContext() 経由で安全ガード・マスターLPF・コンプレッサーを共用（循環参照ゼロ）
  */
 
@@ -160,7 +164,7 @@ export const EXTRA_SOUND_RECIPES = Object.freeze({
         staticDur: 0.34
     }),
 
-    /** リアル女性擬態(realWomanMimic)専用の口裂け笑顔変貌音（単独再生設計） */
+    /** リアル女性擬態(realWomanMimic)専用の口裂け笑顔変貌音（低い擦弦帯域へ統一補正・単独再生設計） */
     realWomanMorph: Object.freeze({
         gaspStartHz: 1720,
         gaspEndHz: 1140,
@@ -174,15 +178,57 @@ export const EXTRA_SOUND_RECIPES = Object.freeze({
         ripQ: 2.3,
         ripGain: 0.24,
         ripDur: 0.22,
-        stringFreq1Start: 587,
-        stringFreq1End: 622,
-        stringFreq2Start: 615,
-        stringFreq2End: 572,
-        stringFilterStartHz: 1580,
-        stringFilterEndHz: 640,
-        stringQ: 2.0,
-        stringGain: 0.17,
+        stringFreq1Start: 311,
+        stringFreq1End: 324,
+        stringFreq2Start: 330,
+        stringFreq2End: 304,
+        stringFilterStartHz: 820,
+        stringFilterEndHz: 320,
+        stringQ: 1.4,
+        stringGain: 0.14,
         stringDur: 0.54
+    }),
+
+    /** 5体目のリアル怪物(realBreaker)専用の壁・扉破断ホラー音（爆発感ゼロ・上壁時は0.32s以内収束） */
+    wallBreach: Object.freeze({
+        crack1Hz: 1260,
+        crack1Q: 2.1,
+        crack1Gain: 0.26,
+        crack1Dur: 0.055,
+        crack2DelaySec: 0.055,
+        crack2Hz: 880,
+        crack2Q: 1.9,
+        crack2Gain: 0.28,
+        crack2Dur: 0.070,
+        impactDelaySec: 0.065,
+        bodyStartHz: 112,
+        bodyEndHz: 40,
+        bodyGain: 0.30,
+        bodyDurDoor: 0.28,
+        bodyDurUpper: 0.23,
+        crushDoorStartHz: 680,
+        crushDoorEndHz: 260,
+        crushUpperStartHz: 520,
+        crushUpperEndHz: 210,
+        crushQ: 1.5,
+        crushGain: 0.24,
+        crushDurDoor: 0.22,
+        crushDurUpper: 0.19,
+        debrisDoorDelays: Object.freeze([0.13, 0.22, 0.33]),
+        debrisUpperDelays: Object.freeze([0.12, 0.19, 0.25]),
+        debrisHz: Object.freeze([1480, 1120, 860]),
+        debrisQ: 2.4,
+        debrisGain: 0.115,
+        debrisDurDoor: 0.055,
+        debrisDurUpper: 0.045,
+        droneDelaySec: 0.05,
+        droneHz1: 72,
+        droneHz2: 76.5,
+        droneLpStartHz: 220,
+        droneLpEndHz: 130,
+        droneGain: 0.14,
+        droneDurDoor: 0.41,
+        droneDurUpper: 0.26
     }),
 
     /** 新ジャンプスケア系統7：天井崩落落下型(dropLurker) */
@@ -302,6 +348,31 @@ export const EXTRA_SOUND_RECIPES = Object.freeze({
         staticQ: 1.4,
         staticGain: 0.32,
         cutDur: 0.96
+    }),
+
+    /** 新ジャンプスケア系統13：リアル壁破り怪物・巨体粉砕ゼロ距離襲撃＆砂嵐暗転型(realBreaker) */
+    jumpscareRealWallCrush: Object.freeze({
+        crushStartHz: 1960,
+        crushEndHz: 290,
+        crushQ: 1.35,
+        crushGain: 0.40,
+        crushDur: 0.44,
+        impactBodyStartHz: 146,
+        impactBodyEndHz: 36,
+        impactBodyGain: 0.46,
+        impactBodyDur: 0.46,
+        droneDelaySec: 0.04,
+        droneHz1: 68,
+        droneHz2: 73.5,
+        droneLpStartHz: 360,
+        droneLpEndHz: 140,
+        droneGain: 0.30,
+        staticDelaySec: 0.12,
+        staticStartHz: 1820,
+        staticEndHz: 460,
+        staticQ: 1.3,
+        staticGain: 0.34,
+        cutDur: 0.95
     })
 });
 
@@ -323,6 +394,9 @@ let lastRealMimicMorphWallMs = 0;
 
 /** リアル女性擬態変貌音の重複発火ガード */
 let lastRealWomanMorphWallMs = 0;
+
+/** 壁・扉破断音の重複発火ガード */
+let lastWallBreachWallMs = 0;
 
 /**
  * ============================================================================
@@ -937,7 +1011,7 @@ export function playRealMimicMorph(delaySec = 0, pan = 0) {
 
 /**
  * リアル女性擬態が普通の女性から口裂け笑顔へ豹変する瞬間の変貌音
- * （引き攣った高めの掠れ息＋口が横に裂ける湿ったノイズ＋不協和ストリングス風うなり）
+ * （引き攣った高めの掠れ息＋口が横に裂ける湿ったノイズ＋低い擦弦帯域の不協和うなり）
  * ※0ms重複衝突防止のため simulation.js 側から単独再生される
  * @param {number} [delaySec=0]
  * @param {number} [pan=0]
@@ -1005,7 +1079,7 @@ export function playRealWomanMorph(delaySec = 0, pan = 0) {
             rSrc.stop(rt + r.ripDur + 0.02);
         }
 
-        // レイヤー3：不協和ストリングス風うなり（逆方向半音交差スイープ・最長ノード終了時にpanner解放）
+        // レイヤー3：低い擦弦帯域の不協和うなり（311/330Hz, LPF 820→320Hz・最長ノード終了時にpanner解放）
         const sOsc1 = ctx.createOscillator();
         const sOsc2 = ctx.createOscillator();
         const sFilter = ctx.createBiquadFilter();
@@ -1019,7 +1093,7 @@ export function playRealWomanMorph(delaySec = 0, pan = 0) {
         sOsc2.frequency.setValueAtTime(r.stringFreq2Start, t0);
         sOsc2.frequency.exponentialRampToValueAtTime(r.stringFreq2End, t0 + r.stringDur);
 
-        sFilter.type = 'bandpass';
+        sFilter.type = 'lowpass';
         sFilter.frequency.setValueAtTime(r.stringFilterStartHz, t0);
         sFilter.frequency.exponentialRampToValueAtTime(r.stringFilterEndHz, t0 + r.stringDur);
         sFilter.Q.value = r.stringQ;
@@ -1044,6 +1118,179 @@ export function playRealWomanMorph(delaySec = 0, pan = 0) {
         sOsc2.start(t0);
         sOsc1.stop(t0 + r.stringDur + 0.03);
         sOsc2.stop(t0 + r.stringDur + 0.03);
+    } catch (_) {}
+}
+
+/**
+ * ============================================================================
+ * 5-3. 5体目のリアル怪物（realBreaker）用：壁・扉破断ホラー音
+ * ============================================================================
+ */
+
+/**
+ * 扉や上壁・天井を内側から突き破る生々しいホラー破断音（爆発感ゼロ）
+ * - 0.00s：2連破断クラック（「ミシッ…バキィッ！」）
+ * - +0.065s：現実音圧（0.30 < glassImpact 0.44）の質量破断衝撃＋破砕ノイズ
+ * - 瓦礫散乱フォーリー（3打）＋極低不協和うなり（upperWall時は 0.32s 以内収束で +0.36s 着地音と完全非衝突）
+ * @param {'door'|'upperWall'} [breachType='door']
+ * @param {number} [pan=0]
+ * @param {number} [delaySec=0]
+ */
+export function playWallBreach(breachType = 'door', pan = 0, delaySec = 0) {
+    const extra = audioEngine._getExtraPlayContext();
+    if (!extra) return;
+
+    const nowWall = performance.now();
+    if (nowWall - lastWallBreachWallMs < AUDIO_CONFIG.IMPACT_COOLDOWN_MS) return;
+    lastWallBreachWallMs = nowWall;
+
+    const { ctx, noiseBuffer, createPanBus, triggerDucking, safeDisconnectAll, safeExpVal } = extra;
+    const r = EXTRA_SOUND_RECIPES.wallBreach;
+    const isUpper = (breachType === 'upperWall');
+    const t0 = ctx.currentTime + Math.max(0, delaySec);
+
+    triggerDucking(t0, isUpper ? 0.28 : 0.36);
+
+    try {
+        const { dest, panner } = createPanBus(pan);
+
+        // レイヤー1：扉枠・天井ボードが耐えきれず裂ける2連破断クラック（ミシッ…バキィッ！）
+        if (noiseBuffer) {
+            const c1 = ctx.createBufferSource();
+            c1.buffer = noiseBuffer;
+            const f1 = ctx.createBiquadFilter();
+            f1.type = 'bandpass';
+            f1.frequency.setValueAtTime(r.crack1Hz, t0);
+            f1.Q.value = r.crack1Q;
+            const g1 = ctx.createGain();
+            g1.gain.setValueAtTime(safeExpVal(r.crack1Gain), t0);
+            g1.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.crack1Dur);
+            c1.connect(f1);
+            f1.connect(g1);
+            g1.connect(dest);
+            c1.onended = () => safeDisconnectAll([c1, f1, g1]);
+            c1.start(t0);
+            c1.stop(t0 + r.crack1Dur + 0.015);
+
+            const t2 = t0 + r.crack2DelaySec;
+            const c2 = ctx.createBufferSource();
+            c2.buffer = noiseBuffer;
+            const f2 = ctx.createBiquadFilter();
+            f2.type = 'bandpass';
+            f2.frequency.setValueAtTime(r.crack2Hz, t2);
+            f2.Q.value = r.crack2Q;
+            const g2 = ctx.createGain();
+            g2.gain.setValueAtTime(safeExpVal(r.crack2Gain), t2);
+            g2.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t2 + r.crack2Dur);
+            c2.connect(f2);
+            f2.connect(g2);
+            g2.connect(dest);
+            c2.onended = () => safeDisconnectAll([c2, f2, g2]);
+            c2.start(t2);
+            c2.stop(t2 + r.crack2Dur + 0.015);
+        }
+
+        // レイヤー2：現実音圧の質量破断衝撃＋破砕ノイズ（+0.065s）
+        const it = t0 + r.impactDelaySec;
+        const bodyDur = isUpper ? r.bodyDurUpper : r.bodyDurDoor;
+        const bodyOsc = ctx.createOscillator();
+        const bodyGain = ctx.createGain();
+        bodyOsc.type = 'triangle';
+        bodyOsc.frequency.setValueAtTime(r.bodyStartHz, it);
+        bodyOsc.frequency.exponentialRampToValueAtTime(r.bodyEndHz, it + bodyDur);
+        bodyGain.gain.setValueAtTime(safeExpVal(r.bodyGain), it);
+        bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, it + bodyDur);
+        bodyOsc.connect(bodyGain);
+        bodyGain.connect(dest);
+        bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain]);
+        bodyOsc.start(it);
+        bodyOsc.stop(it + bodyDur + 0.015);
+
+        if (noiseBuffer) {
+            const crushDur = isUpper ? r.crushDurUpper : r.crushDurDoor;
+            const crSrc = ctx.createBufferSource();
+            crSrc.buffer = noiseBuffer;
+            const crFilter = ctx.createBiquadFilter();
+            crFilter.type = 'bandpass';
+            crFilter.frequency.setValueAtTime(isUpper ? r.crushUpperStartHz : r.crushDoorStartHz, it);
+            crFilter.frequency.exponentialRampToValueAtTime(
+                isUpper ? r.crushUpperEndHz : r.crushDoorEndHz,
+                it + crushDur
+            );
+            crFilter.Q.value = r.crushQ;
+            const crGain = ctx.createGain();
+            crGain.gain.setValueAtTime(safeExpVal(r.crushGain), it);
+            crGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, it + crushDur);
+            crSrc.connect(crFilter);
+            crFilter.connect(crGain);
+            crGain.connect(dest);
+            crSrc.onended = () => safeDisconnectAll([crSrc, crFilter, crGain]);
+            crSrc.start(it);
+            crSrc.stop(it + crushDur + 0.015);
+
+            // レイヤー3：床へパラパラ落ちる乾いた破片・瓦礫フォーリー（3打）
+            const delays = isUpper ? r.debrisUpperDelays : r.debrisDoorDelays;
+            const debDur = isUpper ? r.debrisDurUpper : r.debrisDurDoor;
+            for (let i = 0; i < delays.length; i++) {
+                const dt = t0 + delays[i];
+                const dSrc = ctx.createBufferSource();
+                dSrc.buffer = noiseBuffer;
+                const dFilter = ctx.createBiquadFilter();
+                dFilter.type = 'bandpass';
+                dFilter.frequency.setValueAtTime(r.debrisHz[i], dt);
+                dFilter.Q.value = r.debrisQ;
+                const dGain = ctx.createGain();
+                const accent = 1.0 - i * 0.16;
+                dGain.gain.setValueAtTime(safeExpVal(r.debrisGain * accent), dt);
+                dGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt + debDur);
+                dSrc.connect(dFilter);
+                dFilter.connect(dGain);
+                dGain.connect(dest);
+                dSrc.onended = () => safeDisconnectAll([dSrc, dFilter, dGain]);
+                dSrc.start(dt);
+                dSrc.stop(dt + debDur + 0.012);
+            }
+        }
+
+        // レイヤー4：背筋が凍る極低不協和うなり（最長終了ノードで panner を解放・上壁時は 0.31s 収束）
+        const drT = t0 + r.droneDelaySec;
+        const drDur = isUpper ? r.droneDurUpper : r.droneDurDoor;
+        const dOsc1 = ctx.createOscillator();
+        const dOsc2 = ctx.createOscillator();
+        const dLp = ctx.createBiquadFilter();
+        const dGain = ctx.createGain();
+
+        dOsc1.type = 'sawtooth';
+        dOsc1.frequency.setValueAtTime(r.droneHz1, drT);
+        dOsc1.frequency.linearRampToValueAtTime(r.droneHz1 * 0.92, drT + drDur);
+
+        dOsc2.type = 'triangle';
+        dOsc2.frequency.setValueAtTime(r.droneHz2, drT);
+        dOsc2.frequency.linearRampToValueAtTime(r.droneHz2 * 0.94, drT + drDur);
+
+        dLp.type = 'lowpass';
+        dLp.frequency.setValueAtTime(r.droneLpStartHz, drT);
+        dLp.frequency.exponentialRampToValueAtTime(r.droneLpEndHz, drT + drDur);
+
+        dGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, drT);
+        dGain.gain.linearRampToValueAtTime(safeExpVal(r.droneGain), drT + 0.035);
+        dGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, drT + drDur);
+
+        dOsc1.connect(dLp);
+        dOsc2.connect(dLp);
+        dLp.connect(dGain);
+        dGain.connect(dest);
+
+        let cleaned = false;
+        dOsc1.onended = () => {
+            if (cleaned) return;
+            cleaned = true;
+            safeDisconnectAll([dOsc1, dOsc2, dLp, dGain, panner]);
+        };
+        dOsc1.start(drT);
+        dOsc2.start(drT);
+        dOsc1.stop(drT + drDur + 0.015);
+        dOsc2.stop(drT + drDur + 0.015);
     } catch (_) {}
 }
 
@@ -1612,6 +1859,119 @@ function playJumpscareRealWomanSmile(extra, t0) {
     }
 }
 
+/**
+ * 系統13：リアル壁破り怪物・巨体粉砕ゼロ距離襲撃＆砂嵐暗転型ジャンプスケア音（realBreaker）
+ * - コンクリート＆鉄骨破砕ノイズ＋極重低音インパクト＋低不協和ドローン＋監視カメラ砂嵐 → 0.95s で急激な無音カット
+ * @param {object} extra
+ * @param {number} t0
+ */
+function playJumpscareRealWallCrush(extra, t0) {
+    const { ctx, sfxBus, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
+    const r = EXTRA_SOUND_RECIPES.jumpscareRealWallCrush;
+    const cutT = t0 + r.cutDur;
+
+    // 1. 鉄骨＆コンクリートが砕け散る鋭い破砕ノイズ
+    if (noiseBuffer) {
+        const cSrc = ctx.createBufferSource();
+        cSrc.buffer = noiseBuffer;
+        const cFilter = ctx.createBiquadFilter();
+        cFilter.type = 'bandpass';
+        cFilter.frequency.setValueAtTime(r.crushStartHz, t0);
+        cFilter.frequency.exponentialRampToValueAtTime(r.crushEndHz, t0 + r.crushDur);
+        cFilter.Q.value = r.crushQ;
+
+        const cGain = ctx.createGain();
+        cGain.gain.setValueAtTime(safeExpVal(r.crushGain), t0);
+        cGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.crushDur);
+
+        cSrc.connect(cFilter);
+        cFilter.connect(cGain);
+        cGain.connect(sfxBus);
+        cSrc.onended = () => safeDisconnectAll([cSrc, cFilter, cGain]);
+        cSrc.start(t0);
+        cSrc.stop(t0 + r.crushDur + 0.02);
+    }
+
+    // 2. 巨体の両拳がゼロ距離へ叩き込まれる極重低音インパクト
+    const impOsc = ctx.createOscillator();
+    const impGain = ctx.createGain();
+    impOsc.type = 'triangle';
+    impOsc.frequency.setValueAtTime(r.impactBodyStartHz, t0);
+    impOsc.frequency.exponentialRampToValueAtTime(r.impactBodyEndHz, t0 + r.impactBodyDur);
+    impGain.gain.setValueAtTime(safeExpVal(r.impactBodyGain), t0);
+    impGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.impactBodyDur);
+    impOsc.connect(impGain);
+    impGain.connect(sfxBus);
+    impOsc.onended = () => safeDisconnectAll([impOsc, impGain]);
+    impOsc.start(t0);
+    impOsc.stop(t0 + r.impactBodyDur + 0.025);
+
+    // 3. 圧迫感のある極低不協和ドローン（cutDur で急停止）
+    const dt = t0 + r.droneDelaySec;
+    const dOsc1 = ctx.createOscillator();
+    const dOsc2 = ctx.createOscillator();
+    const dFilter = ctx.createBiquadFilter();
+    const dGain = ctx.createGain();
+
+    dOsc1.type = 'sawtooth';
+    dOsc1.frequency.setValueAtTime(r.droneHz1, dt);
+    dOsc1.frequency.linearRampToValueAtTime(r.droneHz1 * 0.86, cutT);
+
+    dOsc2.type = 'triangle';
+    dOsc2.frequency.setValueAtTime(r.droneHz2, dt);
+    dOsc2.frequency.linearRampToValueAtTime(r.droneHz2 * 0.90, cutT);
+
+    dFilter.type = 'lowpass';
+    dFilter.frequency.setValueAtTime(r.droneLpStartHz, dt);
+    dFilter.frequency.exponentialRampToValueAtTime(r.droneLpEndHz, cutT);
+
+    dGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt);
+    dGain.gain.linearRampToValueAtTime(safeExpVal(r.droneGain), dt + 0.045);
+    dGain.gain.setValueAtTime(safeExpVal(r.droneGain * 0.90), cutT - 0.02);
+    dGain.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, cutT);
+
+    dOsc1.connect(dFilter);
+    dOsc2.connect(dFilter);
+    dFilter.connect(dGain);
+    dGain.connect(sfxBus);
+
+    let cleaned = false;
+    dOsc1.onended = () => {
+        if (cleaned) return;
+        cleaned = true;
+        safeDisconnectAll([dOsc1, dOsc2, dFilter, dGain]);
+    };
+    dOsc1.start(dt);
+    dOsc2.start(dt);
+    dOsc1.stop(cutT + 0.025);
+    dOsc2.stop(cutT + 0.025);
+
+    // 4. 監視カメラの激しい砂嵐ノイズ（cutDur でプツッと無音カット）
+    if (noiseBuffer) {
+        const st = t0 + r.staticDelaySec;
+        const sSrc = ctx.createBufferSource();
+        sSrc.buffer = noiseBuffer;
+        const sFilter = ctx.createBiquadFilter();
+        sFilter.type = 'bandpass';
+        sFilter.frequency.setValueAtTime(r.staticStartHz, st);
+        sFilter.frequency.exponentialRampToValueAtTime(r.staticEndHz, cutT);
+        sFilter.Q.value = r.staticQ;
+
+        const sGain = ctx.createGain();
+        sGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st);
+        sGain.gain.linearRampToValueAtTime(safeExpVal(r.staticGain), st + 0.04);
+        sGain.gain.setValueAtTime(safeExpVal(r.staticGain * 0.88), cutT - 0.02);
+        sGain.gain.linearRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, cutT);
+
+        sSrc.connect(sFilter);
+        sFilter.connect(sGain);
+        sGain.connect(sfxBus);
+        sSrc.onended = () => safeDisconnectAll([sSrc, sFilter, sGain]);
+        sSrc.start(st);
+        sSrc.stop(cutT + 0.02);
+    }
+}
+
 // ロード完了時に audioEngine へ拡張ジャンプスケア音群を自己登録
 audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.CEILING_DROP, playJumpscareCeilingDrop);
 audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.SPEED_BLUR, playJumpscareSpeedBlur);
@@ -1619,6 +1979,7 @@ audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.REAL_STARE, playJumpsc
 audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.REAL_HOOD_PEEK, playJumpscareRealHoodPeek);
 audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.REAL_JAW_SPLIT, playJumpscareRealJawSplit);
 audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.REAL_WOMAN_SMILE, playJumpscareRealWomanSmile);
+audioEngine.registerExtraJumpscareHandler(JUMPSCARE_STYLE.REAL_WALL_CRUSH, playJumpscareRealWallCrush);
 
 /** 拡張音響APIまとめオブジェクト（simulation.js からの参照用） */
 export const audioExtra = Object.freeze({
@@ -1628,5 +1989,6 @@ export const audioExtra = Object.freeze({
     playRealPresence,
     playClothWhisper,
     playRealMimicMorph,
-    playRealWomanMorph
+    playRealWomanMorph,
+    playWallBreach
 });

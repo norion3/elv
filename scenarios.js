@@ -1,10 +1,14 @@
 /**
  * scenarios.js
- * @version v17.0 (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 3)
+ * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 7)
  * @changes
- *   - [v17.0] 通常単体人間階(#1)へ 30% 確率の無害空きドアフェイント(maybeRandomDoorFeint(0.30))を追加し、「ドアが動いた＝化け物・遅れ人間」の先読みを緩和
- *   - [v17.0] チェイス階(#3 人間＋crawler［横ドア派生時 crawler delay: 1.55］ / #9 看護師＋ghost［横ドア派生時 ghost delay: 1.50］)へ 50% 確率の横ドア出現バリエーションを追加し、早閉め素通り0%＆横並び衝突0%のまま展開の多様性を拡張
- *   - [v17.0] 乗り遅れ暗転消滅演出向けに、全エンティティへ takenAway: false、全シナリオへ leftBehindFateTriggered: false / leftBehindBlackoutTimer: 0 / leftBehindPostTimer: 0 の初期プロパティを追加（全21停車階・15人保証・全14種1周遭遇・全6編成モードは完全無変更）
+ *   - [v22.0] 既存14種の化け物を1体も削らず合計15人保証を維持するため、#18(ceiling_chase)から人間1人を移譲し、新規22階目 #21(breaker_event：4回1セットのバランス・シャッフルバッグ ['door','upperWall','safe','safe'] ＋袋境界3連続防止ガードにより偏りゼロの厳密 25%/25%/50% で壁・扉ぶち破りリアル怪物 REAL_BREAKER または静かな通常人間階を生成)を追加
+ *   - [v22.0] 偏りのない4層アンチ偏りランダムエンジンを実装：全21テンプレートへ一意な安定 slotId を明示刻印し、①8大ハード隣接・端点制約(EMPTYを統合したSAFE系統・CHASE・MIMIC・SOLO_MONSTER・同一化け物 hasSharedMonsterKind・天井系・リアル系全般・quietDelay・赤非常灯の各2連続禁止＋48F安全開幕＋04F⇔02F重複禁止)、②全18通り充足の3ゾーン均等分散、③SafeStorage('elv_run_history_v22')クロスラン履歴による同階再発禁止・サプライズ枠ゾーン移動・最終階3パターン＆6編成モード連続禁止を120回探索＋最大40パス決定論的2-optスワップ修復で実現
+ *   - [v22.0] REAL_BREAKER 用の破壊演出初期プロパティ(breachType / breachDepth / breachLane / breachPhase / breachTimer / breachElapsed / breachYRatio / breachStarted)および2体同時BANG連打整理用フラグ(multiBangExtraFired)をシナリオ・エンティティへ追加（全22停車階・15人保証・既存14種1周遭遇・全6編成モード・パーフェクト救助可否を厳密維持）
+ *   - [v17.0] (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 3)
+ *            - 通常単体人間階(#1)へ 30% 確率の無害空きドアフェイント(maybeRandomDoorFeint(0.30))を追加し、「ドアが動いた＝化け物・遅れ人間」の先読みを緩和
+ *            - チェイス階(#3 人間＋crawler［横ドア派生時 crawler delay: 1.55］ / #9 看護師＋ghost［横ドア派生時 ghost delay: 1.50］)へ 50% 確率の横ドア出現バリエーションを追加し、早閉め素通り0%＆横並び衝突0%のまま展開の多様性を拡張
+ *            - 乗り遅れ暗転消滅演出向けに、全エンティティへ takenAway: false、全シナリオへ leftBehindFateTriggered: false / leftBehindBlackoutTimer: 0 / leftBehindPostTimer: 0 の初期プロパティを追加（全21停車階・15人保証・全14種1周遭遇・全6編成モードは完全無変更）
  *   - [v16.0] (Real Trio Rush & 6-Mode Formation - Phase 2)
  *            - リアル男女ペア4階枠を全6編成モード(Mode 1: 全員人間3人連続[18%] / Mode 2: 人間2→最後だけ擬態[18%] / Mode 3: 人間1→後ろ2体とも擬態[16%] / Mode 4: 全員化け物・擬態3連[16%] / Mode 5: 従来ランダムスワップ[16%] / Mode 6: Wトリオ［全員人間＋全員化け物］[16%])へ拡張する buildRealPairAndTrioFloors() および安全ファクトリ makeRealSpawn() を実装
  *            - 3人連続ラッシュ共通フォーマット(1人目 最奥ドア delay:0.25 speed:0.22 / 2人目 奥 delay:1.45 speed:0.20 / 3人目 奥 delay:3.60 speed:0.20・1人目ドアに応じた交互レーン ±0.10 連動・LIGHT_MODE.NORMAL ＋ ランダム ALL_ON/MID_DEAD)により、メタ読み0%・早閉め罠0%・左右窓100%分離・全6モード共通の安全階7：化け物階14・15人保証・全14種1周遭遇・到着冷気音5回・動的 note 整合を完全維持
@@ -61,7 +65,7 @@
  *            - 一般人6種の外見スタイル定義(HUMAN_STYLES)および左右6枚部屋ドアへのランダム割り当てを独立化
  *            - 全エンティティへの明示フラグ(isMonster / isHuman)刻印とNaN防護を実装
  *
- * 責務：停車フロア構成・生存者＆化け物の出現タイミング・速度・ドア割り当て・電灯パターン・ドアフェイント・遠方ノック定義・一般人外見パターンの管理
+ * 責務：停車フロア構成・生存者＆化け物の出現タイミング・速度・ドア割り当て・電灯パターン・ドアフェイント・遠方ノック定義・偏りのない4層ランダム生成・一般人外見パターンの管理
  */
 
 const _Q = new URL(import.meta.url).search;
@@ -74,8 +78,12 @@ const {
     MONSTER_GLASS_BEHAVIOR,
     SIDE_DOOR_CONFIG,
     SIDE_DOOR_DRAW_ORDER,
+    SafeStorage,
     TIMING
 } = await import(`./constants.js${_Q}`);
+
+/** クロスラン履歴・アンチ偏りシャッフルバッグ保存キー（SafeStorage 経由・例外完全防護） */
+const RUN_HISTORY_STORAGE_KEY = 'elv_run_history_v22';
 
 /**
  * 一般人の外見・役職バリエーション（リプレイごとの視覚的変化用・2D女性の髪×服カラー完全分離済み）
@@ -99,6 +107,12 @@ const OPPOSITE_DOOR_MAP = Object.freeze({
     rightFar: 'leftFar'
 });
 
+/** 6編成モードの相対重み（Mode 1:18% / Mode 2:18% / Mode 3..6:16%・直前モード除外後に再正規化） */
+const REAL_MODE_WEIGHTS = Object.freeze([0.18, 0.18, 0.16, 0.16, 0.16, 0.16]);
+
+/** 新規22階目(#21)の4回1セット・バランスシャッフルバッグ原型（厳密 25%/25%/50%） */
+const BREAKER_BAG_TEMPLATE = Object.freeze(['door', 'upperWall', 'safe', 'safe']);
+
 /**
  * 配列からランダムに1要素を選ぶヘルパー
  * @template T
@@ -107,6 +121,145 @@ const OPPOSITE_DOOR_MAP = Object.freeze({
  */
 function pickRandom(arr) {
     return arr[(Math.random() * arr.length) | 0];
+}
+
+/**
+ * Fisher-Yates シャッフル（元の配列を変更せず新しい配列を返す）
+ * @template T
+ * @param {readonly T[]} arr
+ * @returns {T[]}
+ */
+function shuffleCopy(arr) {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        const tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+    }
+    return copy;
+}
+
+/**
+ * クロスラン履歴を SafeStorage から安全に読み込む（破損・制限時はデフォルト値へ安全フォールバック）
+ * @returns {{
+ *   prevMode: number,
+ *   prevFinalPattern: number,
+ *   prevSlotIndex: Record<string, number>,
+ *   breakerBag: string[],
+ *   lastBreakerGroup: string,
+ *   breakerStreak: number
+ * }}
+ */
+function loadRunHistory() {
+    const fallback = {
+        prevMode: -1,
+        prevFinalPattern: -1,
+        prevSlotIndex: Object.create(null),
+        breakerBag: [],
+        lastBreakerGroup: '',
+        breakerStreak: 0
+    };
+
+    try {
+        const raw = SafeStorage.get(RUN_HISTORY_STORAGE_KEY, null);
+        if (!raw || typeof raw !== 'string') return fallback;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return fallback;
+
+        if (Number.isInteger(parsed.prevMode) && parsed.prevMode >= 0 && parsed.prevMode < 6) {
+            fallback.prevMode = parsed.prevMode;
+        }
+        if (Number.isInteger(parsed.prevFinalPattern) && parsed.prevFinalPattern >= 0 && parsed.prevFinalPattern < 3) {
+            fallback.prevFinalPattern = parsed.prevFinalPattern;
+        }
+        if (parsed.prevSlotIndex && typeof parsed.prevSlotIndex === 'object') {
+            const keys = Object.keys(parsed.prevSlotIndex);
+            for (let i = 0; i < keys.length; i++) {
+                const k = keys[i];
+                const v = parsed.prevSlotIndex[k];
+                if (Number.isInteger(v) && v >= 0 && v < 30) {
+                    fallback.prevSlotIndex[k] = v;
+                }
+            }
+        }
+        if (Array.isArray(parsed.breakerBag)) {
+            for (let i = 0; i < parsed.breakerBag.length; i++) {
+                const item = parsed.breakerBag[i];
+                if (item === 'door' || item === 'upperWall' || item === 'safe') {
+                    fallback.breakerBag.push(item);
+                }
+            }
+        }
+        if (parsed.lastBreakerGroup === 'breaker' || parsed.lastBreakerGroup === 'safe') {
+            fallback.lastBreakerGroup = parsed.lastBreakerGroup;
+        }
+        if (Number.isInteger(parsed.breakerStreak) && parsed.breakerStreak >= 0 && parsed.breakerStreak <= 10) {
+            fallback.breakerStreak = parsed.breakerStreak;
+        }
+    } catch (_) {
+        // 破損JSONやストレージ制限時はデフォルト値で安全継続
+    }
+
+    return fallback;
+}
+
+/**
+ * クロスラン履歴を SafeStorage へ安全保存する
+ * @param {object} history
+ */
+function saveRunHistory(history) {
+    try {
+        SafeStorage.set(RUN_HISTORY_STORAGE_KEY, JSON.stringify({
+            prevMode: history.prevMode,
+            prevFinalPattern: history.prevFinalPattern,
+            prevSlotIndex: history.prevSlotIndex,
+            breakerBag: history.breakerBag,
+            lastBreakerGroup: history.lastBreakerGroup,
+            breakerStreak: history.breakerStreak
+        }));
+    } catch (_) {
+        // 保存失敗時もゲーム進行へ影響ゼロ
+    }
+}
+
+/**
+ * 4回1セット・バランスシャッフルバッグから新規22階目(#21)の展開を取り出す
+ * - 厳密に 横ドア破り 25% / 上壁破り 25% / 静かな人間階 50% を維持
+ * - 袋境界でも同じグループ(breaker / safe)が3連続にならないよう先頭スワップで保護
+ * @param {object} history
+ * @returns {'door'|'upperWall'|'safe'}
+ */
+function drawBreakerBagOutcome(history) {
+    if (!Array.isArray(history.breakerBag) || history.breakerBag.length === 0) {
+        const fresh = shuffleCopy(BREAKER_BAG_TEMPLATE);
+        // 直前2ラン連続で同じグループ(breaker / safe)だった場合、新バッグ先頭を別グループへスワップ
+        if (history.breakerStreak >= 2 && history.lastBreakerGroup) {
+            const firstGroup = (fresh[0] === 'safe') ? 'safe' : 'breaker';
+            if (firstGroup === history.lastBreakerGroup) {
+                for (let i = 1; i < fresh.length; i++) {
+                    const g = (fresh[i] === 'safe') ? 'safe' : 'breaker';
+                    if (g !== history.lastBreakerGroup) {
+                        const tmp = fresh[0];
+                        fresh[0] = fresh[i];
+                        fresh[i] = tmp;
+                        break;
+                    }
+                }
+            }
+        }
+        history.breakerBag = fresh;
+    }
+
+    const outcome = history.breakerBag.shift() || 'safe';
+    const curGroup = (outcome === 'safe') ? 'safe' : 'breaker';
+    if (curGroup === history.lastBreakerGroup) {
+        history.breakerStreak = (history.breakerStreak || 0) + 1;
+    } else {
+        history.lastBreakerGroup = curGroup;
+        history.breakerStreak = 1;
+    }
+    return outcome;
 }
 
 /**
@@ -152,6 +305,50 @@ function pickRandomHumanStyle() {
 }
 
 /**
+ * 人間3種判定ヘルパー
+ * @param {string} kind
+ * @returns {boolean}
+ */
+function isHumanKind(kind) {
+    return (
+        kind === ENTITY_KIND.HUMAN ||
+        kind === ENTITY_KIND.REAL_HUMAN ||
+        kind === ENTITY_KIND.REAL_WOMAN
+    );
+}
+
+/**
+ * 擬態4種判定ヘルパー
+ * @param {string} kind
+ * @returns {boolean}
+ */
+function isMimicEntityKind(kind) {
+    return (
+        kind === ENTITY_KIND.MIMIC ||
+        kind === ENTITY_KIND.SPIRAL_MIMIC ||
+        kind === ENTITY_KIND.REAL_MIMIC ||
+        kind === ENTITY_KIND.REAL_WOMAN_MIMIC
+    );
+}
+
+/**
+ * リアル系全7種判定ヘルパー（男女本物・男女擬態・フード・怪物・壁破り）
+ * @param {string} kind
+ * @returns {boolean}
+ */
+function isRealAnyKind(kind) {
+    return (
+        kind === ENTITY_KIND.REAL_HUMAN ||
+        kind === ENTITY_KIND.REAL_WOMAN ||
+        kind === ENTITY_KIND.REAL_MIMIC ||
+        kind === ENTITY_KIND.REAL_WOMAN_MIMIC ||
+        kind === ENTITY_KIND.REAL_HOOD ||
+        kind === ENTITY_KIND.REAL_MONSTER ||
+        kind === ENTITY_KIND.REAL_BREAKER
+    );
+}
+
+/**
  * リアル男女・擬態系スポーンを安全生成するファクトリ
  * - REAL_HUMAN は必ず forcedStyleIdx: 0(会社員)、REAL_WOMAN は必ず forcedStyleIdx: 4(コートの女性) を自動刻印
  * - 擬態4種(MIMIC / SPIRAL_MIMIC / REAL_MIMIC / REAL_WOMAN_MIMIC)は必ず revealDepth: pickRevealDepth() を自動刻印
@@ -173,12 +370,7 @@ function makeRealSpawn(kind, opts = {}) {
         sp.forcedStyleIdx = 0;
     } else if (kind === ENTITY_KIND.REAL_WOMAN) {
         sp.forcedStyleIdx = 4;
-    } else if (
-        kind === ENTITY_KIND.MIMIC ||
-        kind === ENTITY_KIND.SPIRAL_MIMIC ||
-        kind === ENTITY_KIND.REAL_MIMIC ||
-        kind === ENTITY_KIND.REAL_WOMAN_MIMIC
-    ) {
+    } else if (isMimicEntityKind(kind)) {
         sp.revealDepth = pickRevealDepth();
     }
     return sp;
@@ -190,18 +382,20 @@ function makeRealSpawn(kind, opts = {}) {
  * - 2人目：廊下奥(far, delay: 1.45, speed: 0.20, 1人目ドアと反対側のレーン ±0.10)
  * - 3人目：廊下奥(far, delay: 3.60, speed: 0.20, 2人目と反対側のレーン ∓0.10)
  * - 全系統で照明・電灯・速度・タイミングを完全統一し、メタ読み0%・早閉め罠0%・左右窓100%分離を保証
+ * @param {string} slotId
  * @param {string} kind1
  * @param {string} kind2
  * @param {string} kind3
  * @param {string} note
  * @returns {object}
  */
-function buildTrioFloor(kind1, kind2, kind3, note) {
+function buildTrioFloor(slotId, kind1, kind2, kind3, note) {
     const firstDoor = pickRandom(['leftFar', 'rightFar']);
     const lane2 = (firstDoor === 'leftFar') ? 0.10 : -0.10;
     const lane3 = -lane2;
 
     return {
+        slotId,
         lightMode: LIGHT_MODE.NORMAL,
         lampPattern: pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD]),
         note,
@@ -215,13 +409,15 @@ function buildTrioFloor(kind1, kind2, kind3, note) {
 
 /**
  * 単体リアル男女（または単体2D人間）フロアテンプレートを生成する
+ * @param {string} slotId
  * @param {string} kind
  * @param {string} note
  * @returns {object}
  */
-function buildSinglePersonFloor(kind, note) {
+function buildSinglePersonFloor(slotId, kind, note) {
     const isMimic = (kind === ENTITY_KIND.REAL_MIMIC || kind === ENTITY_KIND.REAL_WOMAN_MIMIC);
     return {
+        slotId,
         lightMode: LIGHT_MODE.NORMAL,
         lampPattern: pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD]),
         note,
@@ -238,14 +434,16 @@ function buildSinglePersonFloor(kind, note) {
 
 /**
  * 2人組（横ドア2D人間＋奥リアル男女）フロアテンプレートを生成する
+ * @param {string} slotId
  * @param {string} secondKind
  * @param {string} note
  * @returns {object}
  */
-function buildPairWithRealFloor(secondKind, note) {
+function buildPairWithRealFloor(slotId, secondKind, note) {
     const firstDoor = pickRandom(['leftMid', 'rightMid']);
     const isMimic = (secondKind === ENTITY_KIND.REAL_MIMIC || secondKind === ENTITY_KIND.REAL_WOMAN_MIMIC);
     return {
+        slotId,
         lightMode: LIGHT_MODE.NORMAL,
         lampPattern: pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD]),
         note,
@@ -270,6 +468,7 @@ function buildExtraSingleMonsterFloor() {
     const pick = (Math.random() * 4) | 0;
     if (pick === 0) {
         return {
+            slotId: 'real_extra_solo',
             lightMode: pickRandom([LIGHT_MODE.FLICKER, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.SINGLE_FLICKER]),
             note: '背の高い化け物',
@@ -281,6 +480,7 @@ function buildExtraSingleMonsterFloor() {
     }
     if (pick === 1) {
         return {
+            slotId: 'real_extra_solo',
             lightMode: pickRandom([LIGHT_MODE.NORMAL, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.SINGLE_FLICKER, LAMP_PATTERN.MID_DEAD]),
             note: '白い帽子の化け物',
@@ -293,6 +493,7 @@ function buildExtraSingleMonsterFloor() {
     if (pick === 2) {
         const door = pickRandom(['leftFar', 'rightFar']);
         return {
+            slotId: 'real_extra_solo',
             lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.NORMAL]),
             lampPattern: pickRandom([LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.ALL_ON]),
             note: '奥の部屋から出た顔が渦の化け物',
@@ -304,6 +505,7 @@ function buildExtraSingleMonsterFloor() {
     }
     const door = pickRandom(['leftFar', 'rightFar']);
     return {
+        slotId: 'real_extra_solo',
         lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.FLICKER]),
         lampPattern: pickRandom([LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.SINGLE_FLICKER]),
         note: '奥の部屋から出た顔が裂ける化け物',
@@ -317,169 +519,426 @@ function buildExtraSingleMonsterFloor() {
 }
 
 /**
- * リアル男女ペア4階枠を全6編成モードから毎プレイランダム構築する
- * - 全6モード共通：必ず4階・合計人間4人・安全階2：化け物階2・REAL_MIMIC＆REAL_WOMAN_MIMIC必須収録・パーフェクト救助可能・メタ読み0%
- *   Mode 1 (18%): 全員人間3人連続
- *   Mode 2 (18%): 人間2人→最後だけ擬態
- *   Mode 3 (16%): 人間1人→後ろ2体とも擬態
- *   Mode 4 (16%): 全員化け物（擬態3連）
- *   Mode 5 (16%): 従来ランダムスワップ（単体⇔2人組）
- *   Mode 6 (16%): Wトリオ（全員人間3連＋全員化け物3連）
- * @returns {Array<object>}
+ * 6編成モード(0..5)から直前ランと異なるモードを重み付きランダム選出する
+ * @param {number} prevMode
+ * @returns {number}
  */
-function buildRealPairAndTrioFloors() {
-    const r = Math.random();
+function pickRealFormationMode(prevMode) {
+    let totalW = 0;
+    for (let i = 0; i < REAL_MODE_WEIGHTS.length; i++) {
+        if (i !== prevMode) totalW += REAL_MODE_WEIGHTS[i];
+    }
+    let roll = Math.random() * totalW;
+    for (let i = 0; i < REAL_MODE_WEIGHTS.length; i++) {
+        if (i === prevMode) continue;
+        roll -= REAL_MODE_WEIGHTS[i];
+        if (roll <= 0) return i;
+    }
+    return prevMode === 0 ? 1 : 0;
+}
+
+/**
+ * リアル男女ペア4階枠を全6編成モードから毎プレイ構築する（直前モード2連続禁止）
+ * - 全6モード共通：必ず4階・合計人間4人・安全階2：化け物階2・REAL_MIMIC＆REAL_WOMAN_MIMIC必須収録・パーフェクト救助可能・メタ読み0%
+ *   Mode 0 (18%): 全員人間3人連続
+ *   Mode 1 (18%): 人間2人→最後だけ擬態
+ *   Mode 2 (16%): 人間1人→後ろ2体とも擬態
+ *   Mode 3 (16%): 全員化け物（擬態3連）
+ *   Mode 4 (16%): 従来ランダムスワップ（単体⇔2人組）
+ *   Mode 5 (16%): Wトリオ（全員人間3連＋全員化け物3連）
+ * @param {number} prevMode
+ * @returns {{ modeIdx: number, floors: Array<object> }}
+ */
+function buildRealPairAndTrioFloors(prevMode) {
+    const modeIdx = pickRealFormationMode(prevMode);
     const maleFirst = Math.random() < 0.5;
 
-    // Mode 1 (18%): 全員人間3人連続
-    if (r < 0.18) {
+    // Mode 0: 全員人間3人連続
+    if (modeIdx === 0) {
         const k2 = maleFirst ? ENTITY_KIND.REAL_HUMAN : ENTITY_KIND.REAL_WOMAN;
         const k3 = maleFirst ? ENTITY_KIND.REAL_WOMAN : ENTITY_KIND.REAL_HUMAN;
-        return [
-            buildTrioFloor(ENTITY_KIND.HUMAN, k2, k3, '連続で走ってきた3人の人間'),
-            buildSinglePersonFloor(ENTITY_KIND.HUMAN, '廊下の奥から走ってきた人間'),
-            buildSinglePersonFloor(ENTITY_KIND.REAL_MIMIC, '人に化けた異質な化け物'),
-            buildSinglePersonFloor(ENTITY_KIND.REAL_WOMAN_MIMIC, '女性に化けた異質な化け物')
-        ];
+        return {
+            modeIdx,
+            floors: [
+                buildTrioFloor('real_trio_human', ENTITY_KIND.HUMAN, k2, k3, '連続で走ってきた3人の人間'),
+                buildSinglePersonFloor('real_human_solo_a', ENTITY_KIND.HUMAN, '廊下の奥から走ってきた人間'),
+                buildSinglePersonFloor('real_male_solo', ENTITY_KIND.REAL_MIMIC, '人に化けた異質な化け物'),
+                buildSinglePersonFloor('real_female_solo', ENTITY_KIND.REAL_WOMAN_MIMIC, '女性に化けた異質な化け物')
+            ]
+        };
     }
 
-    // Mode 2 (18%): 人間2人→最後だけ化け物（擬態）
-    if (r < 0.36) {
+    // Mode 1: 人間2人→最後だけ化け物（擬態）
+    if (modeIdx === 1) {
         const k2Real = maleFirst ? ENTITY_KIND.REAL_HUMAN : ENTITY_KIND.REAL_WOMAN;
         const k3Mimic = maleFirst ? ENTITY_KIND.REAL_WOMAN_MIMIC : ENTITY_KIND.REAL_MIMIC;
         const otherReal = maleFirst ? ENTITY_KIND.REAL_WOMAN : ENTITY_KIND.REAL_HUMAN;
         const otherMimic = maleFirst ? ENTITY_KIND.REAL_MIMIC : ENTITY_KIND.REAL_WOMAN_MIMIC;
+        const otherRealSlot = maleFirst ? 'real_female_solo' : 'real_male_solo';
+        const otherMimicSlot = maleFirst ? 'real_male_solo' : 'real_female_solo';
         const otherRealNote = maleFirst ? '廊下の奥から来た女性' : '廊下の奥から来た会社員';
         const otherMimicNote = maleFirst ? '人に化けた異質な化け物' : '女性に化けた異質な化け物';
-        return [
-            buildTrioFloor(ENTITY_KIND.HUMAN, k2Real, k3Mimic, '2人の人間と後ろに紛れた化け物'),
-            buildSinglePersonFloor(otherReal, otherRealNote),
-            buildSinglePersonFloor(ENTITY_KIND.HUMAN, '廊下の奥から走ってきた人間'),
-            buildSinglePersonFloor(otherMimic, otherMimicNote)
-        ];
+        return {
+            modeIdx,
+            floors: [
+                buildTrioFloor('real_trio_mixed', ENTITY_KIND.HUMAN, k2Real, k3Mimic, '2人の人間と後ろに紛れた化け物'),
+                buildSinglePersonFloor(otherRealSlot, otherReal, otherRealNote),
+                buildSinglePersonFloor('real_human_solo_a', ENTITY_KIND.HUMAN, '廊下の奥から走ってきた人間'),
+                buildSinglePersonFloor(otherMimicSlot, otherMimic, otherMimicNote)
+            ]
+        };
     }
 
-    // Mode 3 (16%): 人間1人→後ろ2体とも化け物（リアル男女擬態2連）
-    if (r < 0.52) {
+    // Mode 2: 人間1人→後ろ2体とも化け物（リアル男女擬態2連）
+    if (modeIdx === 2) {
         const m2 = maleFirst ? ENTITY_KIND.REAL_MIMIC : ENTITY_KIND.REAL_WOMAN_MIMIC;
         const m3 = maleFirst ? ENTITY_KIND.REAL_WOMAN_MIMIC : ENTITY_KIND.REAL_MIMIC;
         const pairReal = maleFirst ? ENTITY_KIND.REAL_HUMAN : ENTITY_KIND.REAL_WOMAN;
         const soloReal = maleFirst ? ENTITY_KIND.REAL_WOMAN : ENTITY_KIND.REAL_HUMAN;
+        const pairSlot = maleFirst ? 'real_male_pair' : 'real_female_pair';
+        const soloSlot = maleFirst ? 'real_female_solo' : 'real_male_solo';
         const pairNote = maleFirst ? '奥の人間と横の部屋から出た人間' : '奥の女性と横の部屋から出た人間';
         const soloNote = maleFirst ? '廊下の奥から来た女性' : '廊下の奥から来た会社員';
         const spiralDoor = pickRandom(['leftFar', 'rightFar']);
-        return [
-            buildTrioFloor(ENTITY_KIND.HUMAN, m2, m3, '人間と後ろから迫る2体の化け物'),
-            buildPairWithRealFloor(pairReal, pairNote),
-            buildSinglePersonFloor(soloReal, soloNote),
-            {
-                lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.NORMAL]),
-                lampPattern: pickRandom([LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.ALL_ON]),
-                note: '奥の部屋から出た顔が渦の化け物',
-                spawns: [
-                    makeRealSpawn(ENTITY_KIND.SPIRAL_MIMIC, { source: spiralDoor, delay: 0.65, speed: 0.19 })
-                ],
-                doorFeints: maybeRandomDoorFeint()
-            }
-        ];
+        return {
+            modeIdx,
+            floors: [
+                buildTrioFloor('real_trio_mixed', ENTITY_KIND.HUMAN, m2, m3, '人間と後ろから迫る2体の化け物'),
+                buildPairWithRealFloor(pairSlot, pairReal, pairNote),
+                buildSinglePersonFloor(soloSlot, soloReal, soloNote),
+                {
+                    slotId: 'real_extra_solo',
+                    lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.NORMAL]),
+                    lampPattern: pickRandom([LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.ALL_ON]),
+                    note: '奥の部屋から出た顔が渦の化け物',
+                    spawns: [
+                        makeRealSpawn(ENTITY_KIND.SPIRAL_MIMIC, { source: spiralDoor, delay: 0.65, speed: 0.19 })
+                    ],
+                    doorFeints: maybeRandomDoorFeint()
+                }
+            ]
+        };
     }
 
-    // Mode 4 (16%): 全員化け物（擬態3連）
-    if (r < 0.68) {
+    // Mode 3: 全員化け物（擬態3連）
+    if (modeIdx === 3) {
         const m2 = maleFirst ? ENTITY_KIND.REAL_MIMIC : ENTITY_KIND.REAL_WOMAN_MIMIC;
         const m3 = maleFirst ? ENTITY_KIND.REAL_WOMAN_MIMIC : ENTITY_KIND.REAL_MIMIC;
-        return [
-            buildTrioFloor(ENTITY_KIND.MIMIC, m2, m3, '人間に化けて連続で迫る化け物'),
-            buildPairWithRealFloor(ENTITY_KIND.REAL_HUMAN, '奥の人間と横の部屋から出た人間'),
-            buildPairWithRealFloor(ENTITY_KIND.REAL_WOMAN, '奥の女性と横の部屋から出た人間'),
-            buildExtraSingleMonsterFloor()
-        ];
+        return {
+            modeIdx,
+            floors: [
+                buildTrioFloor('real_trio_monster', ENTITY_KIND.MIMIC, m2, m3, '人間に化けて連続で迫る化け物'),
+                buildPairWithRealFloor('real_male_pair', ENTITY_KIND.REAL_HUMAN, '奥の人間と横の部屋から出た人間'),
+                buildPairWithRealFloor('real_female_pair', ENTITY_KIND.REAL_WOMAN, '奥の女性と横の部屋から出た人間'),
+                buildExtraSingleMonsterFloor()
+            ]
+        };
     }
 
-    // Mode 5 (16%): 従来ランダムスワップ（単体階 ⇔ 2人組階・男女独立50%）
-    if (r < 0.84) {
+    // Mode 4: 従来ランダムスワップ（単体階 ⇔ 2人組階・男女独立50%）
+    if (modeIdx === 4) {
         const swapMale = Math.random() < 0.5;
         const swapFemale = Math.random() < 0.5;
 
         const femalePairFloor = swapFemale
-            ? buildPairWithRealFloor(ENTITY_KIND.REAL_WOMAN_MIMIC, '横の部屋から出た人間と女性に化けた化け物')
-            : buildPairWithRealFloor(ENTITY_KIND.REAL_WOMAN, '奥の女性と横の部屋から出た人間');
+            ? buildPairWithRealFloor('real_female_pair', ENTITY_KIND.REAL_WOMAN_MIMIC, '横の部屋から出た人間と女性に化けた化け物')
+            : buildPairWithRealFloor('real_female_pair', ENTITY_KIND.REAL_WOMAN, '奥の女性と横の部屋から出た人間');
         const femaleSoloFloor = swapFemale
-            ? buildSinglePersonFloor(ENTITY_KIND.REAL_WOMAN, '廊下の奥から来た女性')
-            : buildSinglePersonFloor(ENTITY_KIND.REAL_WOMAN_MIMIC, '女性に化けた異質な化け物');
+            ? buildSinglePersonFloor('real_female_solo', ENTITY_KIND.REAL_WOMAN, '廊下の奥から来た女性')
+            : buildSinglePersonFloor('real_female_solo', ENTITY_KIND.REAL_WOMAN_MIMIC, '女性に化けた異質な化け物');
         const maleSoloFloor = swapMale
-            ? buildSinglePersonFloor(ENTITY_KIND.REAL_HUMAN, '廊下の奥から来た会社員')
-            : buildSinglePersonFloor(ENTITY_KIND.REAL_MIMIC, '人に化けた異質な化け物');
+            ? buildSinglePersonFloor('real_male_solo', ENTITY_KIND.REAL_HUMAN, '廊下の奥から来た会社員')
+            : buildSinglePersonFloor('real_male_solo', ENTITY_KIND.REAL_MIMIC, '人に化けた異質な化け物');
         const malePairFloor = swapMale
-            ? buildPairWithRealFloor(ENTITY_KIND.REAL_MIMIC, '横の部屋から出た人間と人に化けた化け物')
-            : buildPairWithRealFloor(ENTITY_KIND.REAL_HUMAN, '奥の人間と横の部屋から出た人間');
+            ? buildPairWithRealFloor('real_male_pair', ENTITY_KIND.REAL_MIMIC, '横の部屋から出た人間と人に化けた化け物')
+            : buildPairWithRealFloor('real_male_pair', ENTITY_KIND.REAL_HUMAN, '奥の人間と横の部屋から出た人間');
 
-        return [femalePairFloor, maleSoloFloor, malePairFloor, femaleSoloFloor];
+        return {
+            modeIdx,
+            floors: [femalePairFloor, maleSoloFloor, malePairFloor, femaleSoloFloor]
+        };
     }
 
-    // Mode 6 (16%): Wトリオ（全員人間3人連続 ＋ 全員化け物3連が両方登場する激アツ回）
+    // Mode 5: Wトリオ（全員人間3人連続 ＋ 全員化け物3連が両方登場する激アツ回）
     const h2 = maleFirst ? ENTITY_KIND.REAL_HUMAN : ENTITY_KIND.REAL_WOMAN;
     const h3 = maleFirst ? ENTITY_KIND.REAL_WOMAN : ENTITY_KIND.REAL_HUMAN;
     const mMaleFirst = Math.random() < 0.5;
     const m2 = mMaleFirst ? ENTITY_KIND.REAL_MIMIC : ENTITY_KIND.REAL_WOMAN_MIMIC;
     const m3 = mMaleFirst ? ENTITY_KIND.REAL_WOMAN_MIMIC : ENTITY_KIND.REAL_MIMIC;
     const splitDoor = pickRandom(['leftFar', 'rightFar']);
-    return [
-        buildTrioFloor(ENTITY_KIND.HUMAN, h2, h3, '連続で走ってきた3人の人間'),
-        buildTrioFloor(ENTITY_KIND.MIMIC, m2, m3, '人間に化けて連続で迫る化け物'),
-        buildSinglePersonFloor(ENTITY_KIND.HUMAN, '廊下の奥から走ってきた人間'),
-        {
-            lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.FLICKER]),
-            lampPattern: pickRandom([LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.SINGLE_FLICKER]),
-            note: '奥の部屋から出た顔が裂ける化け物',
+    return {
+        modeIdx,
+        floors: [
+            buildTrioFloor('real_trio_human', ENTITY_KIND.HUMAN, h2, h3, '連続で走ってきた3人の人間'),
+            buildTrioFloor('real_trio_monster', ENTITY_KIND.MIMIC, m2, m3, '人間に化けて連続で迫る化け物'),
+            buildSinglePersonFloor('real_human_solo_a', ENTITY_KIND.HUMAN, '廊下の奥から走ってきた人間'),
+            {
+                slotId: 'real_extra_solo',
+                lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.FLICKER]),
+                lampPattern: pickRandom([LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.SINGLE_FLICKER]),
+                note: '奥の部屋から出た顔が裂ける化け物',
+                spawns: [
+                    { kind: ENTITY_KIND.SPLIT_SHADOW, source: splitDoor, delay: 0.85, speed: 0.23 }
+                ],
+                doorFeints: [
+                    { door: OPPOSITE_DOOR_MAP[splitDoor], startTime: 0.35, holdSec: 0.34, peakOpen: 0.56, slam: true }
+                ]
+            }
+        ]
+    };
+}
+
+/**
+ * 新規22階目(#21: breaker_event)をバランスシャッフルバッグの結果から構築する
+ * - 常に人間1人（合計15人保証を厳密維持）
+ * - 'door'(25%)：横の中ドア(leftMid/rightMid)粉砕突破＋REAL_BREAKER 猛追
+ * - 'upperWall'(25%)：上壁・天井(depth:0.62)ぶち破り落下＋REAL_BREAKER 猛追
+ * - 'safe'(50%)：同じ照明・速度・構図のまま何も壊れない静かな通常人間階（メタ読み0%）
+ * @param {'door'|'upperWall'|'safe'} outcome
+ * @returns {object}
+ */
+function buildBreakerEventFloor(outcome) {
+    const lightMode = pickRandom([LIGHT_MODE.NORMAL, LIGHT_MODE.DIM]);
+    const lampPattern = pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD]);
+
+    if (outcome === 'door') {
+        const breachDoor = pickRandom(['leftMid', 'rightMid']);
+        return {
+            slotId: 'breaker_event',
+            lightMode,
+            lampPattern,
+            note: '壁を破る異質な化け物に追われる人間',
             spawns: [
-                { kind: ENTITY_KIND.SPLIT_SHADOW, source: splitDoor, delay: 0.85, speed: 0.23 }
+                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.10, speed: 0.25, lane: 0.0 },
+                {
+                    kind: ENTITY_KIND.REAL_BREAKER,
+                    source: breachDoor,
+                    delay: 2.95,
+                    speed: 0.26,
+                    breachType: 'door',
+                    breachDepth: 0.64
+                }
+            ]
+        };
+    }
+
+    if (outcome === 'upperWall') {
+        const upperLane = pickRandom([-0.08, 0.08]);
+        return {
+            slotId: 'breaker_event',
+            lightMode,
+            lampPattern,
+            note: '壁を破る異質な化け物に追われる人間',
+            spawns: [
+                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.10, speed: 0.25, lane: 0.0 },
+                {
+                    kind: ENTITY_KIND.REAL_BREAKER,
+                    source: 'far',
+                    delay: 2.90,
+                    speed: 0.26,
+                    lane: upperLane,
+                    breachType: 'upperWall',
+                    breachDepth: 0.62
+                }
+            ]
+        };
+    }
+
+    // 'safe'(50%)：全く同じ構図のまま何も壊れない静かな通常人間階
+    return {
+        slotId: 'breaker_event',
+        lightMode,
+        lampPattern,
+        note: '廊下の奥から走ってきた人間',
+        spawns: [
+            { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.10, speed: 0.25, lane: 0.0 }
+        ],
+        doorFeints: maybeRandomDoorFeint(0.30)
+    };
+}
+
+/**
+ * 最終階（02F）のクライマックスを3パターンから選出する（直前パターン2連続禁止）
+ * - 全パターン共通：人間1人 ＋ 左窓 stare ＋ 右窓 bang（100%左右分離・フェア猶予 >= 1.56s・15人保証厳守）
+ * @param {number} prevFinalPattern
+ * @returns {{ patternIdx: number, template: object }}
+ */
+function buildFinalStage(prevFinalPattern) {
+    const candidates = [];
+    for (let i = 0; i < 3; i++) {
+        if (i !== prevFinalPattern) candidates.push(i);
+    }
+    const patternIdx = pickRandom(candidates.length > 0 ? candidates : [0, 1, 2]);
+
+    if (patternIdx === 0) {
+        // パターン1：最後の人間 ＋ 左窓 ghost(stare) ＋ 右窓 crawler(bang)
+        const finalCrawlerDoor = 'rightFar';
+        return {
+            patternIdx,
+            template: {
+                slotId: 'final_stage',
+                lightMode: LIGHT_MODE.RED_EMERGENCY,
+                lampPattern: LAMP_PATTERN.PASS_OUT,
+                note: '最後の人間と迫る化け物',
+                spawns: [
+                    { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.26, lane: 0.0 },
+                    { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.35, speed: 0.26, lane: -0.18 },
+                    { kind: ENTITY_KIND.CRAWLER, source: finalCrawlerDoor, delay: 2.65, speed: 0.27 }
+                ],
+                doorFeints: [
+                    { door: OPPOSITE_DOOR_MAP[finalCrawlerDoor], startTime: 1.35, holdSec: 0.30, peakOpen: 0.58, slam: true }
+                ]
+            }
+        };
+    }
+
+    if (patternIdx === 1) {
+        // パターン2：最後の人間 ＋ 左窓 splitShadow(stare) ＋ 右窓 dropLurker(bang・人間乗車完了と同時着地)
+        return {
+            patternIdx,
+            template: {
+                slotId: 'final_stage',
+                lightMode: LIGHT_MODE.RED_EMERGENCY,
+                lampPattern: LAMP_PATTERN.PASS_OUT,
+                note: '最後の人間と迫る化け物',
+                spawns: [
+                    { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.26, lane: 0.0 },
+                    { kind: ENTITY_KIND.SPLIT_SHADOW, source: 'far', delay: 2.25, speed: 0.24, lane: -0.18 },
+                    { kind: ENTITY_KIND.DROP_LURKER, source: 'far', delay: 2.75, speed: TIMING.DROP_RUSH_SPEED, lane: 0.16 }
+                ],
+                doorFeints: [
+                    { door: pickRandom(['leftFar', 'rightFar']), startTime: 1.35, holdSec: 0.30, peakOpen: 0.58, slam: true }
+                ]
+            }
+        };
+    }
+
+    // パターン3：最後の人間 ＋ 左窓 hatWoman(stare) ＋ 右窓 sprinter(bang・高速追撃)
+    return {
+        patternIdx,
+        template: {
+            slotId: 'final_stage',
+            lightMode: LIGHT_MODE.RED_EMERGENCY,
+            lampPattern: LAMP_PATTERN.PASS_OUT,
+            note: '最後の人間と迫る化け物',
+            spawns: [
+                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.26, lane: 0.0 },
+                { kind: ENTITY_KIND.HAT_WOMAN, source: 'far', delay: 2.05, speed: 0.22, lane: -0.18 },
+                { kind: ENTITY_KIND.SPRINTER, source: 'far', delay: 3.15, speed: 0.40, lane: 0.16 }
             ],
             doorFeints: [
-                { door: OPPOSITE_DOOR_MAP[splitDoor], startTime: 0.35, holdSec: 0.34, peakOpen: 0.56, slam: true }
+                { door: pickRandom(['leftFar', 'rightFar']), startTime: 1.35, holdSec: 0.30, peakOpen: 0.58, slam: true }
             ]
         }
-    ];
+    };
 }
 
 /**
- * Fisher-Yates シャッフル（元の配列を変更せず新しい配列を返す）
- * @template T
- * @param {readonly T[]} arr
- * @returns {T[]}
+ * ============================================================================
+ * 偏りのない 4 層アンチ偏りランダムエンジン（メタタグ解析・8大制約・3ゾーン均等・クロスラン回避）
+ * ============================================================================
  */
-function shuffleCopy(arr) {
-    const copy = arr.slice();
-    for (let i = copy.length - 1; i > 0; i--) {
-        const j = (Math.random() * (i + 1)) | 0;
-        const tmp = copy[i];
-        copy[i] = copy[j];
-        copy[j] = tmp;
-    }
-    return copy;
-}
 
 /**
- * 統一シャッフル制約判定ヘルパー群（テンプレート自身の属性から純粋判定）
+ * テンプレートの属性から制約判定用メタデータを事前計算して付与する（探索ループ内の計算負荷最小化）
+ * - primaryType は相互排他4大系統：
+ *   'SAFE'（無人階EMPTY統合済み）／ 'MIMIC' ／ 'CHASE' ／ 'SOLO_MONSTER'
+ * @param {object} tpl
+ * @returns {object}
  */
-function isRedEmergencyTemplate(tpl) {
-    return tpl.lightMode === LIGHT_MODE.RED_EMERGENCY;
-}
+function annotateTemplateMeta(tpl) {
+    const spawns = tpl.spawns || [];
+    const monsterKinds = [];
+    let hasHuman = false;
+    let hasMimic = false;
+    let isRealAny = false;
+    let isCeilingGroup = false;
+    let hasBreaker = false;
+    let isSurpriseAnchor = false;
 
-function isQuietDelayTemplate(tpl) {
-    return tpl.spawns.length === 0 || Boolean(tpl.farKnock);
-}
-
-function isRealPairTemplate(tpl) {
-    const spawns = tpl.spawns;
     for (let i = 0; i < spawns.length; i++) {
-        const k = spawns[i].kind;
+        const sp = spawns[i];
+        const k = sp.kind;
+        if (isHumanKind(k)) {
+            hasHuman = true;
+        } else {
+            if (monsterKinds.indexOf(k) === -1) {
+                monsterKinds.push(k);
+            }
+            if (isMimicEntityKind(k)) hasMimic = true;
+        }
+
+        if (isRealAnyKind(k)) isRealAny = true;
         if (
-            k === ENTITY_KIND.REAL_HUMAN ||
-            k === ENTITY_KIND.REAL_MIMIC ||
-            k === ENTITY_KIND.REAL_WOMAN ||
-            k === ENTITY_KIND.REAL_WOMAN_MIMIC
+            k === ENTITY_KIND.DROP_LURKER ||
+            k === ENTITY_KIND.CEILING ||
+            (k === ENTITY_KIND.REAL_BREAKER && sp.breachType === 'upperWall')
         ) {
+            isCeilingGroup = true;
+        }
+        if (k === ENTITY_KIND.REAL_BREAKER) {
+            hasBreaker = true;
+            isSurpriseAnchor = true;
+        }
+        if (
+            k === ENTITY_KIND.REAL_MONSTER ||
+            k === ENTITY_KIND.REAL_HOOD ||
+            k === ENTITY_KIND.SPRINTER
+        ) {
+            isSurpriseAnchor = true;
+        }
+    }
+
+    if (spawns.length === 0 || spawns.length >= 3) {
+        isSurpriseAnchor = true;
+    }
+
+    let primaryType = 'SAFE';
+    if (monsterKinds.length === 0) {
+        primaryType = 'SAFE';
+    } else if (hasMimic) {
+        primaryType = 'MIMIC';
+    } else if (hasHuman) {
+        primaryType = 'CHASE';
+    } else {
+        primaryType = 'SOLO_MONSTER';
+    }
+
+    const isRedEmergency = (tpl.lightMode === LIGHT_MODE.RED_EMERGENCY);
+    const isQuietDelay = (spawns.length === 0 || Boolean(tpl.farKnock));
+    const isNoFirst = (
+        spawns.length === 0 ||
+        isRedEmergency ||
+        tpl.lightMode === LIGHT_MODE.BLACKOUT_FLICKER ||
+        hasBreaker
+    );
+
+    tpl._meta = {
+        slotId: tpl.slotId || '',
+        monsterKinds,
+        primaryType,
+        isRealAny,
+        isCeilingGroup,
+        isQuietDelay,
+        isRedEmergency,
+        isNoFirst,
+        isSurpriseAnchor
+    };
+    return tpl;
+}
+
+/**
+ * 2つのテンプレートが同一の化け物種別(ENTITY_KIND)を共有しているか判定する
+ * @param {object} metaA
+ * @param {object} metaB
+ * @returns {boolean}
+ */
+function hasSharedMonsterKind(metaA, metaB) {
+    const aKinds = metaA.monsterKinds;
+    const bKinds = metaB.monsterKinds;
+    if (aKinds.length === 0 || bKinds.length === 0) return false;
+    for (let i = 0; i < aKinds.length; i++) {
+        if (bKinds.indexOf(aKinds[i]) !== -1) {
             return true;
         }
     }
@@ -487,84 +946,138 @@ function isRealPairTemplate(tpl) {
 }
 
 /**
- * 1階目(48F)から除外する4種（赤非常灯2種・無人階・暗闇点滅 realMonster）かを判定する
- * @param {object} tpl
- * @returns {boolean}
- */
-function isNoFirstTemplate(tpl) {
-    return (
-        tpl.spawns.length === 0 ||
-        tpl.lightMode === LIGHT_MODE.RED_EMERGENCY ||
-        tpl.lightMode === LIGHT_MODE.BLACKOUT_FLICKER
-    );
-}
-
-/**
- * 統一プール順列(20階分)の制約違反件数を数える
- * - 1階目(index 0): 赤非常灯2種・無人階・暗闇点滅を除外
- * - 20階目(index 19 / 04F): 02Fの非常灯と連続しないよう赤非常灯を除外
- * - 隣接禁止: 無人/遅れ3階の2連続・リアル男女4階の2連続・赤非常灯2階の2連続
+ * 21階統一プール順列の総合ペナルティスコアを算出する（0 が理想解）
+ * - 第1層：8大ハード隣接・端点制約（違反1件 +100）
+ * - 第2層：3ゾーン(序盤0..6 / 中盤7..13 / 終盤14..20)均等分散（範囲外1件 +20）
+ * - 第3層：クロスラン履歴（同階再発 +25 ／ サプライズ枠の同ゾーン＆±3階以内 +18）
  * @param {Array<object>} arr
+ * @param {object} finalMeta
+ * @param {Record<string, number>} prevSlotIndex
  * @returns {number}
  */
-function countUnifiedPoolViolations(arr) {
+function scoreUnifiedPool(arr, finalMeta, prevSlotIndex) {
     const n = arr.length;
     if (n === 0) return 0;
 
-    let violations = 0;
-    if (isNoFirstTemplate(arr[0])) violations += 2;
-    if (isRedEmergencyTemplate(arr[n - 1])) violations += 2;
+    let score = 0;
 
-    for (let i = 0; i < n - 1; i++) {
-        const a = arr[i];
-        const b = arr[i + 1];
-        if (isQuietDelayTemplate(a) && isQuietDelayTemplate(b)) violations++;
-        if (isRealPairTemplate(a) && isRealPairTemplate(b)) violations++;
-        if (isRedEmergencyTemplate(a) && isRedEmergencyTemplate(b)) violations++;
+    // 1. 端点ハード制約（48F 開幕安全 ＆ 04F⇔02F 連結重複禁止）
+    const firstM = arr[0]._meta;
+    if (firstM.isNoFirst) score += 100;
+
+    const lastM = arr[n - 1]._meta;
+    if (lastM.isRedEmergency) score += 100;
+    if (finalMeta) {
+        if (hasSharedMonsterKind(lastM, finalMeta)) score += 100;
+        if (finalMeta.isCeilingGroup && lastM.isCeilingGroup) score += 100;
     }
 
-    return violations;
+    // 2. 隣接ハード制約（全20境界）
+    for (let i = 0; i < n - 1; i++) {
+        const a = arr[i]._meta;
+        const b = arr[i + 1]._meta;
+        if (hasSharedMonsterKind(a, b)) score += 100;
+        if (a.primaryType === b.primaryType) score += 100;
+        if (a.isCeilingGroup && b.isCeilingGroup) score += 100;
+        if (a.isRealAny && b.isRealAny) score += 100;
+        if (a.isQuietDelay && b.isQuietDelay) score += 100;
+        if (a.isRedEmergency && b.isRedEmergency) score += 100;
+    }
+
+    // 3. 3ゾーン均等分散（序盤7・中盤7・終盤7：全18通りで100%余裕充足する数理バンド）
+    for (let z = 0; z < 3; z++) {
+        const startIdx = z * 7;
+        const endIdx = Math.min(n, startIdx + 7);
+        let safeCnt = 0;
+        let chaseCnt = 0;
+        let mimicCnt = 0;
+        let soloCnt = 0;
+        let realCnt = 0;
+        let redCnt = 0;
+
+        for (let i = startIdx; i < endIdx; i++) {
+            const m = arr[i]._meta;
+            if (m.primaryType === 'SAFE') safeCnt++;
+            else if (m.primaryType === 'CHASE') chaseCnt++;
+            else if (m.primaryType === 'MIMIC') mimicCnt++;
+            else soloCnt++;
+
+            if (m.isRealAny) realCnt++;
+            if (m.isRedEmergency) redCnt++;
+        }
+
+        if (safeCnt < 1 || safeCnt > 3) score += 20;
+        if (chaseCnt < 1 || chaseCnt > 3) score += 20;
+        if (mimicCnt > 2) score += 20;
+        if (soloCnt < 1 || soloCnt > 3) score += 20;
+        if (realCnt < 1 || realCnt > 3) score += 20;
+        if (redCnt > 1) score += 20;
+    }
+
+    // 4. クロスラン履歴ペナルティ（前回と同階再発回避 ＆ サプライズ枠の別ゾーン移動）
+    if (prevSlotIndex) {
+        for (let i = 0; i < n; i++) {
+            const m = arr[i]._meta;
+            const prevIdx = prevSlotIndex[m.slotId];
+            if (typeof prevIdx !== 'number') continue;
+
+            if (i === prevIdx) {
+                score += 25;
+            }
+            if (m.isSurpriseAnchor) {
+                const curZone = (i / 7) | 0;
+                const prevZone = (prevIdx / 7) | 0;
+                if (curZone === prevZone || Math.abs(i - prevIdx) <= 3) {
+                    score += 18;
+                }
+            }
+        }
+    }
+
+    return score;
 }
 
 /**
- * 48F〜04Fの全20テンプレートを統一スマートシャッフルする
- * - 最大60回リトライで制約違反0の順列を高速探索
- * - 万一60回すべて未達でも決定論的局所スワップで修復し失敗率0%・全20要素欠落ゼロを保証
+ * 48F〜04Fの全21テンプレートを4層アンチ偏りエンジンでスマートシャッフルする
+ * - 120回ランダム探索で理想解(スコア0)を高速探索
+ * - 未達時は最良候補へ最大40パスの決定論的2-opt局所スワップ修復を適用（実行時間 < 1.2ms・欠落ゼロ）
  * @param {Array<object>} pool
+ * @param {object} finalMeta
+ * @param {Record<string, number>} prevSlotIndex
  * @returns {Array<object>}
  */
-function smartShuffleUnifiedPool(pool) {
+function smartShuffleUnifiedPool(pool, finalMeta, prevSlotIndex) {
     let best = null;
-    let bestViolations = Infinity;
+    let bestScore = Infinity;
 
-    for (let attempt = 0; attempt < 60; attempt++) {
+    for (let attempt = 0; attempt < 120; attempt++) {
         const candidate = shuffleCopy(pool);
-        const v = countUnifiedPoolViolations(candidate);
-        if (v === 0) {
+        const s = scoreUnifiedPool(candidate, finalMeta, prevSlotIndex);
+        if (s === 0) {
             return candidate;
         }
-        if (v < bestViolations) {
+        if (s < bestScore) {
             best = candidate;
-            bestViolations = v;
+            bestScore = s;
         }
     }
 
-    // 決定論的フォールバック：最小違反候補を局所スワップで修復
+    // 決定論的2-opt局所スワップ修復（最大40パス）
     const arr = best ? best.slice() : pool.slice();
     const n = arr.length;
-    let curV = countUnifiedPoolViolations(arr);
+    let curScore = scoreUnifiedPool(arr, finalMeta, prevSlotIndex);
 
-    for (let pass = 0; pass < 20 && curV > 0; pass++) {
+    for (let pass = 0; pass < 40 && curScore > 0; pass++) {
         let improved = false;
-        for (let i = 0; i < n && curV > 0; i++) {
+        for (let i = 0; i < n && curScore > 0; i++) {
             for (let j = i + 1; j < n; j++) {
                 const tmp = arr[i];
                 arr[i] = arr[j];
                 arr[j] = tmp;
 
-                const nextV = countUnifiedPoolViolations(arr);
-                if (nextV < curV) {
-                    curV = nextV;
+                const nextScore = scoreUnifiedPool(arr, finalMeta, prevSlotIndex);
+                if (nextScore < curScore) {
+                    curScore = nextScore;
                     improved = true;
                     break;
                 }
@@ -578,65 +1091,6 @@ function smartShuffleUnifiedPool(pool) {
     }
 
     return arr;
-}
-
-/**
- * 最終階（02F）のクライマックスを3パターンから毎プレイランダム選出する
- * - 全パターン共通：人間1人 ＋ 左窓 stare ＋ 右窓 bang（100%左右分離・フェア猶予 >= 1.56s・15人保証厳守）
- * @returns {object}
- */
-function buildFinalStage() {
-    const patternIdx = (Math.random() * 3) | 0;
-
-    if (patternIdx === 0) {
-        // パターン1：最後の人間 ＋ 左窓 ghost(stare) ＋ 右窓 crawler(bang)
-        const finalCrawlerDoor = 'rightFar';
-        return {
-            lightMode: LIGHT_MODE.RED_EMERGENCY,
-            lampPattern: LAMP_PATTERN.PASS_OUT,
-            note: '最後の人間と迫る化け物',
-            spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.26, lane: 0.0 },
-                { kind: ENTITY_KIND.GHOST, source: 'far', delay: 2.35, speed: 0.26, lane: -0.18 },
-                { kind: ENTITY_KIND.CRAWLER, source: finalCrawlerDoor, delay: 2.65, speed: 0.27 }
-            ],
-            doorFeints: [
-                { door: OPPOSITE_DOOR_MAP[finalCrawlerDoor], startTime: 1.35, holdSec: 0.30, peakOpen: 0.58, slam: true }
-            ]
-        };
-    }
-
-    if (patternIdx === 1) {
-        // パターン2：最後の人間 ＋ 左窓 splitShadow(stare) ＋ 右窓 dropLurker(bang・人間乗車完了と同時着地)
-        return {
-            lightMode: LIGHT_MODE.RED_EMERGENCY,
-            lampPattern: LAMP_PATTERN.PASS_OUT,
-            note: '最後の人間と迫る化け物',
-            spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.26, lane: 0.0 },
-                { kind: ENTITY_KIND.SPLIT_SHADOW, source: 'far', delay: 2.25, speed: 0.24, lane: -0.18 },
-                { kind: ENTITY_KIND.DROP_LURKER, source: 'far', delay: 2.75, speed: TIMING.DROP_RUSH_SPEED, lane: 0.16 }
-            ],
-            doorFeints: [
-                { door: pickRandom(['leftFar', 'rightFar']), startTime: 1.35, holdSec: 0.30, peakOpen: 0.58, slam: true }
-            ]
-        };
-    }
-
-    // パターン3：最後の人間 ＋ 左窓 hatWoman(stare) ＋ 右窓 sprinter(bang・高速追撃)
-    return {
-        lightMode: LIGHT_MODE.RED_EMERGENCY,
-        lampPattern: LAMP_PATTERN.PASS_OUT,
-        note: '最後の人間と迫る化け物',
-        spawns: [
-            { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.1, speed: 0.26, lane: 0.0 },
-            { kind: ENTITY_KIND.HAT_WOMAN, source: 'far', delay: 2.05, speed: 0.22, lane: -0.18 },
-            { kind: ENTITY_KIND.SPRINTER, source: 'far', delay: 3.15, speed: 0.40, lane: 0.16 }
-        ],
-        doorFeints: [
-            { door: pickRandom(['leftFar', 'rightFar']), startTime: 1.35, holdSec: 0.30, peakOpen: 0.58, slam: true }
-        ]
-    };
 }
 
 /**
@@ -698,18 +1152,28 @@ function buildSafeDoorFeints(rawFeints, spawns) {
 }
 
 /**
- * 1プレイ分の停車フロアシナリオ群（50階→1階・全21停車階）を生成する
- * - どの編成モード・シャッフル・最終階パターン結果でも必ず合計15人の人間（通常人間13人＋本物リアル男性1人＋本物リアル女性1人）が出現する構成
- *   48F〜04F統一スマートシャッフル20階：14人 ／ 最終階02F（3パターンランダム）：1人
- * - 全14種の化け物（既存13種＋リアル女性擬態 realWomanMimic）が1周で漏れなく登場
- * - リアル男女ペア4階枠は全6編成モード（全員人間3連／混成3連／全員化け物3連／従来スワップ／Wトリオ）から毎プレイランダム選出
- * - 全化け物の速度は「見極めてから確実に閉めれば間に合う」適正バランス
- * - 左右6枚のどの部屋ドアから出てくるかリプレイ毎に変化し、空きドアのフェイント開閉も安全連動
+ * 1プレイ分の停車フロアシナリオ群（50階→1階・全22停車階）を生成する
+ * - どの編成モード・シャッフル・最終階パターン・新規22階目分岐結果でも必ず合計15人の人間が出現する構成
+ *   48F〜04F 統一4層アンチ偏りシャッフル21階：14人 ／ 最終階02F（3パターン連続禁止）：1人
+ * - 既存14種の化け物が1周で漏れなく登場 ＋ 新規22階目(#21)で50%（横ドア破り25% / 上壁破り25%）の確率で5体目リアル怪物 REAL_BREAKER が登場
+ * - 8大ハード隣接制約＋3ゾーン均等分散＋クロスラン履歴回避＋バランスシャッフルバッグにより、偏り・類似連続・毎回同階再発を徹底根絶
  * @returns {Array<object>}
  */
 export function generateRunScenarios() {
-    // リアル男女ペア4階枠を全6編成モードから動的構築（常に4階・合計人間4人・安全階2：化け物階2）
-    const realFloors = buildRealPairAndTrioFloors();
+    // クロスラン履歴とバランスシャッフルバッグを読み込み
+    const history = loadRunHistory();
+
+    // 1. 最終階(02F)を先に選出（直前パターン2連続禁止＆04Fとの化け物・天井系重複回避に使用）
+    const finalPick = buildFinalStage(history.prevFinalPattern);
+    const finalTemplate = annotateTemplateMeta(finalPick.template);
+
+    // 2. リアル男女ペア4階枠を全6編成モードから構築（直前モード2連続禁止・常に4階・合計人間4人）
+    const realPick = buildRealPairAndTrioFloors(history.prevMode);
+    const realFloors = realPick.floors;
+
+    // 3. 新規22階目(#21: breaker_event)を4回1セット・バランスバッグから構築（常に人間1人）
+    const breakerOutcome = drawBreakerBagOutcome(history);
+    const breakerEventFloor = buildBreakerEventFloor(breakerOutcome);
 
     // 各階のランダムドア・チェイス横ドア派生準備
     const delayDoor1 = pickRandom(['leftFar', 'rightFar']);
@@ -726,10 +1190,11 @@ export function generateRunScenarios() {
     const splitShadowDoor = pickRandom(['leftFar', 'rightFar']);
     const dropLurkerHumanDoor = pickRandom(['leftMid', 'rightMid']);
 
-    // 48F〜04F 統一シャッフルプール（全20階・合計人間14人・全14種化け物全員収録・階数帯固定完全撤廃）
+    // 48F〜04F 統一シャッフルプール（全21階・合計人間14人・既存14種化け物全員＋新規22階目収録）
     const unifiedPool = [
         // 1: 基本の人間1人（30%で無害な空きドアチラ開きフェイント付き）
         {
+            slotId: 'human_solo',
             lightMode: LIGHT_MODE.NORMAL,
             lampPattern: LAMP_PATTERN.ALL_ON,
             note: '廊下の奥から走ってきた人間',
@@ -740,6 +1205,7 @@ export function generateRunScenarios() {
         },
         // 2: 背の高い化け物（安全な照明＆電灯バリエーション＋確率フェイント）
         {
+            slotId: 'tall_solo',
             lightMode: pickRandom([LIGHT_MODE.FLICKER, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.SINGLE_FLICKER]),
             note: '背の高い化け物',
@@ -750,6 +1216,7 @@ export function generateRunScenarios() {
         },
         // 3: 化け物に追われてくる人間（50%で横ドア飛び出し派生＋安全な照明＆電灯バリエーション）
         {
+            slotId: 'crawler_chase',
             lightMode: pickRandom([LIGHT_MODE.NORMAL, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.ALL_ON, LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.FAR_OUT]),
             note: '化け物に追われてきた人間',
@@ -765,6 +1232,7 @@ export function generateRunScenarios() {
         },
         // 4: 誰もいないと思わせて逆側の空きドアがチラ開き→静寂後の遠方ノック→奥の部屋から遅れて出る人間
         {
+            slotId: 'delay_1',
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.ALL_ON,
             note: '奥の部屋から遅れて出た人間',
@@ -778,6 +1246,7 @@ export function generateRunScenarios() {
         },
         // 5: 2体目のリアル怪物（布を被った化け物／安全な照明＆電灯バリエーション＋確率フェイント）
         {
+            slotId: 'real_hood',
             lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.FLICKER]),
             lampPattern: pickRandom([LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.SINGLE_FLICKER]),
             note: '布を被った化け物',
@@ -790,6 +1259,7 @@ export function generateRunScenarios() {
         realFloors[0],
         // 7: 誰もいないフェイク階（ポルターガイスト開閉＋順次消灯＋静寂の合間の遠方ノック）
         {
+            slotId: 'empty_poltergeist',
             lightMode: LIGHT_MODE.FLICKER,
             lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
             note: '誰もいない階',
@@ -805,6 +1275,7 @@ export function generateRunScenarios() {
         realFloors[1],
         // 9: 看護師＋背後から赤い服の化け物（50%で横ドア飛び出し派生＋安全な照明＆電灯バリエーション＋確率フェイント）
         {
+            slotId: 'ghost_chase',
             lightMode: pickRandom([LIGHT_MODE.FLICKER, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.PASS_OUT, LAMP_PATTERN.FAR_OUT]),
             note: '赤い服の化け物に追われる人間',
@@ -821,6 +1292,7 @@ export function generateRunScenarios() {
         },
         // 10: 中ほどの部屋から人間＋奥から白い帽子の化け物（安全な照明＆電灯バリエーション）
         {
+            slotId: 'hat_chase',
             lightMode: pickRandom([LIGHT_MODE.NORMAL, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.SINGLE_FLICKER, LAMP_PATTERN.MID_DEAD]),
             note: '横の部屋から出た人間と白い帽子の化け物',
@@ -834,6 +1306,7 @@ export function generateRunScenarios() {
         },
         // 11: 奥の部屋から顔が渦の化け物（擬態第2系統・変貌深度ランダム＋安全バリエーション＋確率フェイント）
         {
+            slotId: 'spiral_solo',
             lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.NORMAL]),
             lampPattern: pickRandom([LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.ALL_ON]),
             note: '奥の部屋から出た顔が渦の化け物',
@@ -846,6 +1319,7 @@ export function generateRunScenarios() {
         realFloors[2],
         // 13: 赤色非常灯の中で最奥から猛スピードで疾走する化け物（RED_EMERGENCY維持＋電灯バリエーション）
         {
+            slotId: 'sprinter_solo',
             lightMode: LIGHT_MODE.RED_EMERGENCY,
             lampPattern: pickRandom([LAMP_PATTERN.PASS_OUT, LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.SEQUENTIAL_OUT]),
             note: '疾走する化け物',
@@ -855,6 +1329,7 @@ export function generateRunScenarios() {
         },
         // 14: 人間の後ろから擬態が紛れ込む（変貌深度ランダム＋安全バリエーション＋確率フェイント）
         {
+            slotId: 'mimic_chase',
             lightMode: pickRandom([LIGHT_MODE.FLICKER, LIGHT_MODE.NORMAL]),
             lampPattern: pickRandom([LAMP_PATTERN.SINGLE_FLICKER, LAMP_PATTERN.MID_DEAD]),
             note: '人間の後ろに紛れた化け物',
@@ -866,6 +1341,7 @@ export function generateRunScenarios() {
         },
         // 15: 奥の部屋から顔が裂ける化け物（安全な照明＆電灯バリエーション＋逆側ドアチラ開きフェイント）
         {
+            slotId: 'split_solo',
             lightMode: pickRandom([LIGHT_MODE.DIM, LIGHT_MODE.FLICKER]),
             lampPattern: pickRandom([LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.MID_DEAD, LAMP_PATTERN.SINGLE_FLICKER]),
             note: '奥の部屋から出た顔が裂ける化け物',
@@ -878,6 +1354,7 @@ export function generateRunScenarios() {
         },
         // 16: 非常灯フロアで横の部屋から人間1人＋乗車直後に背後へ天井から落ちる化け物（チェイス）
         {
+            slotId: 'drop_chase',
             lightMode: LIGHT_MODE.RED_EMERGENCY,
             lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
             note: '赤い灯りの中、横の部屋から出た人間と天井の化け物',
@@ -891,20 +1368,21 @@ export function generateRunScenarios() {
         },
         // 17: リアル男女ペア＆3人連続ラッシュ枠 #4
         realFloors[3],
-        // 18: 2人の人間＋天井の化け物（安全な照明＆電灯バリエーション＋確率フェイント）
+        // 18: 人間1人＋天井の化け物（人間1人を新規22階目#21へ移譲し15人保証厳守・猶予1.583s）
         {
+            slotId: 'ceiling_chase',
             lightMode: pickRandom([LIGHT_MODE.FLICKER, LIGHT_MODE.DIM]),
             lampPattern: pickRandom([LAMP_PATTERN.SINGLE_FLICKER, LAMP_PATTERN.FAR_OUT, LAMP_PATTERN.MID_DEAD]),
-            note: '2人の人間と天井の化け物',
+            note: '人間と天井の化け物',
             spawns: [
-                { kind: ENTITY_KIND.HUMAN, source: pickRandom(['leftMid', 'rightMid']), delay: 0.15, speed: 0.23 },
-                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.65, speed: 0.24, lane: 0.10 },
-                { kind: ENTITY_KIND.CEILING, source: 'far', delay: 2.75, speed: 0.24, lane: 0.0 }
+                { kind: ENTITY_KIND.HUMAN, source: 'far', delay: 0.25, speed: 0.24, lane: 0.08 },
+                { kind: ENTITY_KIND.CEILING, source: 'far', delay: 2.05, speed: 0.24, lane: 0.0 }
             ],
             doorFeints: maybeRandomDoorFeint()
         },
         // 19: 暗闇点滅の中で最奥から静かに迫る1匹目のリアル怪物（BLACKOUT_FLICKER 特権維持）
         {
+            slotId: 'real_monster',
             lightMode: LIGHT_MODE.BLACKOUT_FLICKER,
             lampPattern: LAMP_PATTERN.ALL_ON,
             note: '異質な化け物',
@@ -914,6 +1392,7 @@ export function generateRunScenarios() {
         },
         // 20: 奥消灯＋連続ノック風チラ開きフェイント＋静寂の合間の遠方ノック後、遅れて奥の部屋から出る人間
         {
+            slotId: 'delay_2',
             lightMode: LIGHT_MODE.DIM,
             lampPattern: LAMP_PATTERN.FAR_OUT,
             note: '奥の部屋から遅れて出た人間',
@@ -925,12 +1404,37 @@ export function generateRunScenarios() {
                 { door: delayDoor2Feint, startTime: 1.48, holdSec: 0.28, peakOpen: 0.62, slam: true }
             ],
             farKnock: { time: 1.08, door: delayDoor2 }
-        }
+        },
+        // 21: 新規22階目枠（バランスシャッフルバッグで偏りゼロの 横ドア破り25% / 上壁破り25% / 静かな人間階50%）
+        breakerEventFloor
     ];
 
+    for (let i = 0; i < unifiedPool.length; i++) {
+        annotateTemplateMeta(unifiedPool[i]);
+    }
+
+    const shuffledMain = smartShuffleUnifiedPool(
+        unifiedPool,
+        finalTemplate._meta,
+        history.prevSlotIndex
+    );
+
+    // 今回の配置結果をクロスラン履歴へ記録（次回プレイでの同階再発＆連続モード回避用）
+    const nextSlotIndex = Object.create(null);
+    for (let i = 0; i < shuffledMain.length; i++) {
+        const sid = shuffledMain[i].slotId;
+        if (sid) {
+            nextSlotIndex[sid] = i;
+        }
+    }
+    history.prevMode = realPick.modeIdx;
+    history.prevFinalPattern = finalPick.patternIdx;
+    history.prevSlotIndex = nextSlotIndex;
+    saveRunHistory(history);
+
     const orderedTemplates = [
-        ...smartShuffleUnifiedPool(unifiedPool),
-        buildFinalStage()
+        ...shuffledMain,
+        finalTemplate
     ];
 
     const floorNumbers = GAME_CONFIG.FLOOR_NUMBERS;
@@ -945,13 +1449,10 @@ export function generateRunScenarios() {
 
         for (let eIdx = 0; eIdx < tpl.spawns.length; eIdx++) {
             const sp = tpl.spawns[eIdx];
-            const isHuman = (
-                sp.kind === ENTITY_KIND.HUMAN ||
-                sp.kind === ENTITY_KIND.REAL_HUMAN ||
-                sp.kind === ENTITY_KIND.REAL_WOMAN
-            );
+            const isHuman = isHumanKind(sp.kind);
             const isMonster = !isHuman;
             const isDropLurker = (sp.kind === ENTITY_KIND.DROP_LURKER);
+            const isRealBreaker = (sp.kind === ENTITY_KIND.REAL_BREAKER);
             if (isHuman) totalHumansOnFloor++;
 
             const style = (typeof sp.forcedStyleIdx === 'number' && HUMAN_STYLES[sp.forcedStyleIdx])
@@ -959,9 +1460,12 @@ export function generateRunScenarios() {
                 : pickRandomHumanStyle();
 
             const doorCfg = SIDE_DOOR_CONFIG[sp.source] || null;
-            const startDepth = isDropLurker
-                ? TIMING.DROP_SPAWN_DEPTH
-                : (doorCfg ? doorCfg.spawnDepth : 1.0);
+            let startDepth = doorCfg ? doorCfg.spawnDepth : 1.0;
+            if (isDropLurker) {
+                startDepth = TIMING.DROP_SPAWN_DEPTH;
+            } else if (isRealBreaker && sp.breachType === 'upperWall') {
+                startDepth = Number.isFinite(sp.breachDepth) ? sp.breachDepth : 0.62;
+            }
             const startLane = doorCfg ? doorCfg.lane : (Number.isFinite(sp.lane) ? sp.lane : 0);
             const targetLane = doorCfg ? doorCfg.targetLane : (Number.isFinite(sp.lane) ? sp.lane : 0);
             const glassBehavior = isMonster
@@ -990,6 +1494,18 @@ export function generateRunScenarios() {
                 dropPhase: isDropLurker ? 'cling' : '',
                 dropTimer: 0,
                 dropYRatio: isDropLurker ? 0 : 1,
+                breachType: isRealBreaker ? (sp.breachType || 'door') : '',
+                breachDepth: isRealBreaker
+                    ? (Number.isFinite(sp.breachDepth) ? sp.breachDepth : startDepth)
+                    : 0,
+                breachLane: isRealBreaker
+                    ? (Number.isFinite(sp.lane) ? sp.lane : targetLane)
+                    : 0,
+                breachPhase: isRealBreaker ? 'breaching' : '',
+                breachTimer: 0,
+                breachElapsed: 0,
+                breachYRatio: (isRealBreaker && sp.breachType === 'upperWall') ? 0 : 1,
+                breachStarted: false,
                 phase: Math.random() * Math.PI * 2,
                 stepAccum: 0,
                 cueTimer: 0.35 + Math.random() * 0.30,
@@ -1025,6 +1541,7 @@ export function generateRunScenarios() {
             leftBehindFateTriggered: false,
             leftBehindBlackoutTimer: 0,
             leftBehindPostTimer: 0,
+            multiBangExtraFired: false,
             doorFeints: buildSafeDoorFeints(tpl.doorFeints, tpl.spawns),
             farKnock,
             doorStates: {

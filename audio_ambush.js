@@ -1,17 +1,21 @@
 /**
  * audio_ambush.js
- * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 2)
+ * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 3)
  * @changes
- *   - [v20.0] 動画(00:20)で確認された playRevealGhost() の電子音化を根絶するため、純音サイン波(2150Hz)を完全撤廃し、冷たい風切り狭帯域ノイズ(BP 1720→1340Hz, Q: 4.2, gain: 0.095, 65ms緩立上がり)＋低い怨念不協和うなり(102/108.5Hz, LPF 340→175Hz)＋湿った冷気風圧(BP 580→280Hz)の3層へ刷新
- *   - [v20.0] playRevealRealWomanMimic() の2連掠れ笑いノイズを主役へ強調(gain: 0.22 / 0.19)し、背後の不協和うなりを低い擦弦帯域(294/311Hz, LPF 720→280Hz, gain: 0.12)へ補正してシンセ和音感を払拭
- *   - [v20.0] playAmbushBlackoutAndFate() の 0.00s 停電スパーク(gain: 0.26)・遮断ポップ(440→88Hz, gain: 0.19)を強化し、短い電源遮断低ドロップ(115→48Hz, dur: 0.085s, gain: 0.18)を追加（暗闇襲撃音終了 0.455s ＆ 以降 165ms 漆黒無音、およびその他12種・ディスパッチャは完全無変更）
+ *   - [v22.0] 暗転中 playAmbushBlackoutAndFate() の襲撃開始を +0.07s → +0.12s へ分離（停電スパーク 0.00〜0.085s 後に 35ms の漆黒の間を確保）し、単一フィルタ風音だった dragNoise を「二重フォーマント息詰まり掠れ声(BP 680→420Hz / 1320→820Hz・口塞ぎ急減衰エンベロープ)＋極薄暗闇不協和うなり(76/80.5Hz, LPF 180Hz, gain: 0.055)」へ刷新（0.48s 完全終了 → 以降 240ms の完全漆黒無音の溜めへ接続）
+ *   - [v22.0] 既存3種の点灯リビール音へホラー要素を補強：CRAWLER に湿った二重フォーマント獣喉鳴り、SPRINTER に冷たく引き攣る不協和うなり(148/157Hz, LPF 320→170Hz, gain: 0.13)、CEILING に 0.00s 乾いた天井板木質クラック(BP 1180Hz, 45ms)を追加
+ *   - [v22.0] 15種目 ENTITY_KIND.REAL_BREAKER 専用のホラー点灯リビール音 playRevealRealBreaker() を追加しディスパッチャへ登録（怪獣咆哮ゼロ：最強ガラス激突 → +45ms コンクリート粉塵3打＋巨体の重く湿った二重フォーマント吐息＋低い鉄骨不協和うなり 74/78.5Hz・凝視終了前に完全減衰／その他11種は完全無変更）
+ *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 2)
+ *            - 動画(00:20)で確認された playRevealGhost() の電子音化を根絶するため、純音サイン波(2150Hz)を完全撤廃し、冷たい風切り狭帯域ノイズ(BP 1720→1340Hz, Q: 4.2, gain: 0.095, 65ms緩立上がり)＋低い怨念不協和うなり(102/108.5Hz, LPF 340→175Hz)＋湿った冷気風圧(BP 580→280Hz)の3層へ刷新
+ *            - playRevealRealWomanMimic() の2連掠れ笑いノイズを主役へ強調(gain: 0.22 / 0.19)し、背後の不協和うなりを低い擦弦帯域(294/311Hz, LPF 720→280Hz, gain: 0.12)へ補正してシンセ和音感を払拭
+ *            - playAmbushBlackoutAndFate() の 0.00s 停電スパーク(gain: 0.26)・遮断ポップ(440→88Hz, gain: 0.19)を強化し、短い電源遮断低ドロップ(115→48Hz, dur: 0.085s, gain: 0.18)を追加（暗闇襲撃音終了 0.455s ＆ 以降 165ms 漆黒無音、およびその他12種・ディスパッチャは完全無変更）
  *   - [v19.0] (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 2)
  *            - 既存の audio.js / audio_horror.js を肥大化させずに、乗り遅れ暗転演出専用の停電＆暗闇襲撃音および全14種の化け物それぞれの専用点灯リビール効果音を提供する独立モジュールを新規作成
  *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
  *            - audio_horror.js の高優先クールダウン干渉を完全に排除した playAmbushBlackoutAndFate(pan, delaySec)（0.00s 乾いた停電スパーク → +0.07s〜0.455s ガラス越しこもった鈍い衝撃＆遠ざかる掠れ声 → 以降 165ms 漆黒無音へ接続）を実装
  *            - 全14種の化け物すべてに個別プロファイルを割り当てた playAmbushReveal(kind, pan, isBang, delaySec) を実装（BANG 6種はガラス激突 0.00s → 怪物固有音 +45ms 遅延分離、STARE 8種は電子音感ゼロの怪物別固有音・主役ダッキング・ステレオ窓定位・onended完全解放・循環参照ゼロ）
  *
- * 責務：乗り遅れ暗転時の停電＆暗闇襲撃音、および再点灯瞬間の全14種怪物別リビール効果音のリアルタイム波形合成
+ * 責務：乗り遅れ暗転時の停電＆暗闇襲撃音、および再点灯瞬間の全15種怪物別リビール効果音のリアルタイム波形合成
  *       ※Tier 1拡張モジュールとして constants.js / audio.js のみ参照し、マスターLPF(2750Hz)・コンプレッサー(-14dB)・音デフォルトOFF・5経路自動復旧を100%継承
  */
 
@@ -29,13 +33,13 @@ const [
 
 /**
  * ============================================================================
- * 乗り遅れ暗転 ＆ 全14種怪物別 点灯リビール音レシピ集約テーブル
+ * 乗り遅れ暗転 ＆ 全15種怪物別 点灯リビール音レシピ集約テーブル
  * - すべての帯域を iPhone 内蔵スピーカー可聴域(100Hz〜2400Hz)および
  *   マスターLPF(2750Hz)内へ最適化し、電子音感・耳障りな高音割れを完全排除
  * ============================================================================
  */
 export const AMBUSH_SOUND_RECIPES = Object.freeze({
-    /** 1. 停電ブラックアウト(0.00s) ＋ 暗闇の襲撃音(+0.07s〜0.455s) */
+    /** 1. 停電ブラックアウト(0.00s〜0.085s) → 35ms漆黒空白 → 暗闇の襲撃音(+0.12s〜0.48s) → 240ms漆黒無音 */
     blackoutAndFate: Object.freeze({
         sparkStartHz: 1920,
         sparkEndHz: 340,
@@ -51,7 +55,7 @@ export const AMBUSH_SOUND_RECIPES = Object.freeze({
         dropGain: 0.18,
         dropDur: 0.085,
 
-        fateDelaySec: 0.07,
+        fateDelaySec: 0.12,
         fateLowpassHz: 420,
         bodyStartHz: 118,
         bodyEndHz: 44,
@@ -61,15 +65,26 @@ export const AMBUSH_SOUND_RECIPES = Object.freeze({
         thudQ: 1.5,
         thudGain: 0.16,
         thudDur: 0.15,
-        dragOffsetSec: 0.045,
-        dragStartHz: 960,
-        dragEndHz: 520,
-        dragQ: 3.4,
-        dragGain: 0.115,
-        dragDur: 0.34
+
+        darkDroneHz1: 76,
+        darkDroneHz2: 80.5,
+        darkDroneLpHz: 180,
+        darkDroneGain: 0.055,
+        darkDroneDur: 0.34,
+
+        gaspOffsetSec: 0.04,
+        gaspF1StartHz: 680,
+        gaspF1EndHz: 420,
+        gaspF1Q: 3.8,
+        gaspF1Gain: 0.125,
+        gaspF2StartHz: 1320,
+        gaspF2EndHz: 820,
+        gaspF2Q: 4.0,
+        gaspF2Gain: 0.075,
+        gaspDur: 0.32
     }),
 
-    /** 2. BANG型6種 共通ガラス激突ベース(0.00s) → 怪物固有音(+0.045s 遅延分離) */
+    /** 2. BANG型7種 共通ガラス激突ベース(0.00s) → 怪物固有音(+0.045s 遅延分離) */
     bangBase: Object.freeze({
         signatureDelaySec: 0.045,
         bodyStartHz: 134,
@@ -91,14 +106,15 @@ export const AMBUSH_SOUND_RECIPES = Object.freeze({
 
 /**
  * ============================================================================
- * 1. 暗転突入音：停電スパーク(0.00s) ＋ こもった襲撃＆掠れ声(+0.07s〜0.455s)
+ * 1. 暗転突入音：停電スパーク(0.00s) → 35ms空白 → 暗闇の息詰まり襲撃音(+0.12s〜0.48s)
  *    ※audio_horror.js のクールダウンに一切干渉されず 100% 確実に鳴る
  * ============================================================================
  */
 
 /**
- * 廊下停電スパーク「バチッ…ドゥン」に続けて、ガラス越しにこもった鈍い衝撃＋引きずられる掠れ声風ノイズを再生する
- * - 0.455s に全音が減衰し、0.62s の点灯まで 165ms の完全無音・漆黒の溜めを正確に形成する
+ * 廊下停電スパーク「バチッ…ドゥン」の 35ms 後に、ガラス越しにこもった鈍い衝撃＋口を塞がれて途切れる
+ * 二重フォーマント息詰まり掠れ声＋極薄暗闇不協和を再生する
+ * - 0.48s に全音が減衰し、0.72s の再点灯まで 240ms の完全漆黒・完全無音の溜めを正確に形成する
  * @param {number} [pan=0]
  * @param {number} [delaySec=0]
  */
@@ -110,10 +126,10 @@ export function playAmbushBlackoutAndFate(pan = 0, delaySec = 0) {
     const r = AMBUSH_SOUND_RECIPES.blackoutAndFate;
     const t0 = ctx.currentTime + Math.max(0, delaySec);
 
-    triggerDucking(t0, 0.46);
+    triggerDucking(t0, 0.48);
 
     try {
-        // --- A. 0.00s：廊下照明が落ちる乾いた停電スパーク「バチッ…」＋電源遮断低ドロップ ---
+        // --- A. 0.00s〜0.085s：廊下照明が落ちる乾いた停電スパーク「バチッ…」＋電源遮断低ドロップ ---
         if (noiseBuffer) {
             const spSrc = ctx.createBufferSource();
             spSrc.buffer = noiseBuffer;
@@ -162,7 +178,7 @@ export function playAmbushBlackoutAndFate(pan = 0, delaySec = 0) {
         dropOsc.start(t0);
         dropOsc.stop(t0 + r.dropDur + 0.015);
 
-        // --- B. +0.07s〜0.455s：窓の向こうでこもって響く鈍い衝撃＋引きずられる掠れ声 ---
+        // --- B. +0.12s〜0.48s（35ms空白後）：ガラス越しこもった鈍い衝撃＋極薄暗闇不協和＋息詰まり掠れ声 ---
         const ft = t0 + r.fateDelaySec;
         const { dest, panner } = createPanBus(pan);
 
@@ -171,7 +187,7 @@ export function playAmbushBlackoutAndFate(pan = 0, delaySec = 0) {
         lp.frequency.setValueAtTime(r.fateLowpassHz, ft);
         lp.connect(dest);
 
-        // 鈍い衝撃ボディ（三角波 118 → 44Hz）
+        // 鈍い衝撃ボディ（三角波 118 → 44Hz / ft 〜 ft+0.24s）
         const bodyOsc = ctx.createOscillator();
         const bodyGain = ctx.createGain();
         bodyOsc.type = 'triangle';
@@ -181,11 +197,44 @@ export function playAmbushBlackoutAndFate(pan = 0, delaySec = 0) {
         bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, ft + r.bodyDur);
         bodyOsc.connect(bodyGain);
         bodyGain.connect(lp);
-        bodyOsc.onended = () => safeDisconnectAll(
-            noiseBuffer ? [bodyOsc, bodyGain, lp] : [bodyOsc, bodyGain, lp, panner]
-        );
+        bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain, lp]);
         bodyOsc.start(ft);
         bodyOsc.stop(ft + r.bodyDur + 0.02);
+
+        // 暗闇の気配を深める極薄不協和うなり（76 / 80.5Hz, LPF 180Hz, gain: 0.055 / ft 〜 ft+0.34s = t0+0.46s）
+        const darkOsc1 = ctx.createOscillator();
+        const darkOsc2 = ctx.createOscillator();
+        const darkLp = ctx.createBiquadFilter();
+        const darkGain = ctx.createGain();
+        darkOsc1.type = 'sawtooth';
+        darkOsc1.frequency.setValueAtTime(r.darkDroneHz1, ft);
+        darkOsc1.frequency.linearRampToValueAtTime(r.darkDroneHz1 * 0.94, ft + r.darkDroneDur);
+        darkOsc2.type = 'triangle';
+        darkOsc2.frequency.setValueAtTime(r.darkDroneHz2, ft);
+        darkOsc2.frequency.linearRampToValueAtTime(r.darkDroneHz2 * 0.95, ft + r.darkDroneDur);
+        darkLp.type = 'lowpass';
+        darkLp.frequency.setValueAtTime(r.darkDroneLpHz, ft);
+        darkGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, ft);
+        darkGain.gain.linearRampToValueAtTime(safeExpVal(r.darkDroneGain), ft + 0.06);
+        darkGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, ft + r.darkDroneDur);
+        darkOsc1.connect(darkLp);
+        darkOsc2.connect(darkLp);
+        darkLp.connect(darkGain);
+        darkGain.connect(dest);
+        let darkCleaned = false;
+        darkOsc1.onended = () => {
+            if (darkCleaned) return;
+            darkCleaned = true;
+            safeDisconnectAll(
+                noiseBuffer
+                    ? [darkOsc1, darkOsc2, darkLp, darkGain]
+                    : [darkOsc1, darkOsc2, darkLp, darkGain, panner]
+            );
+        };
+        darkOsc1.start(ft);
+        darkOsc2.start(ft);
+        darkOsc1.stop(ft + r.darkDroneDur + 0.015);
+        darkOsc2.stop(ft + r.darkDroneDur + 0.015);
 
         if (noiseBuffer) {
             // ガラス越しにこもった掴み・転倒ノイズ
@@ -207,34 +256,53 @@ export function playAmbushBlackoutAndFate(pan = 0, delaySec = 0) {
             thudSrc.start(ft);
             thudSrc.stop(ft + r.thudDur + 0.015);
 
-            // 暗闇へ遠ざかる掠れ声風ノイズ（終了時刻 t0 + 0.455s・最長ノードで panner を解放）
-            const dt = ft + r.dragOffsetSec;
-            const dragSrc = ctx.createBufferSource();
-            dragSrc.buffer = noiseBuffer;
-            const dragFilter = ctx.createBiquadFilter();
-            dragFilter.type = 'bandpass';
-            dragFilter.frequency.setValueAtTime(r.dragStartHz, dt);
-            dragFilter.frequency.exponentialRampToValueAtTime(r.dragEndHz, dt + r.dragDur);
-            dragFilter.Q.value = r.dragQ;
+            // 口を塞がれて途中でプツッと途切れる二重フォーマント息詰まり掠れ声（終了時刻 t0 + 0.48s・最長ノードで panner 解放）
+            const gt = ft + r.gaspOffsetSec;
+            const gDur = r.gaspDur;
+            const chokeStart = gt + 0.19;
+            const gaspSrc = ctx.createBufferSource();
+            gaspSrc.buffer = noiseBuffer;
 
-            const dragGain = ctx.createGain();
-            dragGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt);
-            dragGain.gain.linearRampToValueAtTime(safeExpVal(r.dragGain), dt + 0.042);
-            dragGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt + r.dragDur);
+            const f1 = ctx.createBiquadFilter();
+            f1.type = 'bandpass';
+            f1.frequency.setValueAtTime(r.gaspF1StartHz, gt);
+            f1.frequency.exponentialRampToValueAtTime(r.gaspF1EndHz, gt + gDur);
+            f1.Q.value = r.gaspF1Q;
 
-            dragSrc.connect(dragFilter);
-            dragFilter.connect(dragGain);
-            dragGain.connect(dest);
-            dragSrc.onended = () => safeDisconnectAll([dragSrc, dragFilter, dragGain, panner]);
-            dragSrc.start(dt);
-            dragSrc.stop(dt + r.dragDur + 0.02);
+            const f2 = ctx.createBiquadFilter();
+            f2.type = 'bandpass';
+            f2.frequency.setValueAtTime(r.gaspF2StartHz, gt);
+            f2.frequency.exponentialRampToValueAtTime(r.gaspF2EndHz, gt + gDur);
+            f2.Q.value = r.gaspF2Q;
+
+            const g1 = ctx.createGain();
+            g1.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, gt);
+            g1.gain.linearRampToValueAtTime(safeExpVal(r.gaspF1Gain), gt + 0.038);
+            g1.gain.linearRampToValueAtTime(safeExpVal(r.gaspF1Gain * 0.72), chokeStart);
+            g1.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, gt + gDur);
+
+            const g2 = ctx.createGain();
+            g2.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, gt);
+            g2.gain.linearRampToValueAtTime(safeExpVal(r.gaspF2Gain), gt + 0.032);
+            g2.gain.linearRampToValueAtTime(safeExpVal(r.gaspF2Gain * 0.62), chokeStart);
+            g2.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, gt + gDur * 0.92);
+
+            gaspSrc.connect(f1);
+            gaspSrc.connect(f2);
+            f1.connect(g1);
+            f2.connect(g2);
+            g1.connect(dest);
+            g2.connect(dest);
+            gaspSrc.onended = () => safeDisconnectAll([gaspSrc, f1, f2, g1, g2, panner]);
+            gaspSrc.start(gt);
+            gaspSrc.stop(gt + gDur + 0.015);
         }
     } catch (_) {}
 }
 
 /**
  * ============================================================================
- * 2. 点灯リビール音ヘルパー：BANG型6種 共通強化ガラス激突ベース(0.00s)
+ * 2. 点灯リビール音ヘルパー：BANG型7種 共通強化ガラス激突ベース(0.00s)
  * ============================================================================
  */
 
@@ -306,11 +374,11 @@ function playBangGlassBase(extra, dest, t0, intensityScale = 1.0, bodyStartOverr
 
 /**
  * ============================================================================
- * 3. BANG 型 6 種：点灯リビール固有サウンド(+0.045s 分離・最長ノードで panner 解放)
+ * 3. BANG 型 7 種：点灯リビール固有サウンド(+0.045s 分離・最長ノードで panner 解放)
  * ============================================================================
  */
 
-/** 1. CRAWLER：ガラス激突 ＋ 低く湿った獣の喉唸り */
+/** 1. CRAWLER：ガラス激突 ＋ 低く湿った獣の喉唸り ＋ 二重フォーマント湿潤喉鳴り */
 function playRevealCrawler(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     playBangGlassBase(extra, dest, t0, 1.0);
@@ -352,25 +420,40 @@ function playRevealCrawler(extra, dest, panner, t0) {
     gOsc1.stop(st + dur + 0.025);
     gOsc2.stop(st + dur + 0.025);
 
-    // 湿った獣の吐息
+    // 湿った二重フォーマント獣喉鳴り・吐息（BP 680→420Hz ＋ 1260→780Hz）
     if (noiseBuffer) {
         const bSrc = ctx.createBufferSource();
         bSrc.buffer = noiseBuffer;
-        const bFilter = ctx.createBiquadFilter();
-        bFilter.type = 'bandpass';
-        bFilter.frequency.setValueAtTime(680, st);
-        bFilter.frequency.exponentialRampToValueAtTime(420, st + 0.42);
-        bFilter.Q.value = 3.0;
-        const bGain = ctx.createGain();
-        bGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st);
-        bGain.gain.linearRampToValueAtTime(safeExpVal(0.14), st + 0.05);
-        bGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + 0.42);
-        bSrc.connect(bFilter);
-        bFilter.connect(bGain);
-        bGain.connect(dest);
-        bSrc.onended = () => safeDisconnectAll([bSrc, bFilter, bGain]);
+        const f1 = ctx.createBiquadFilter();
+        f1.type = 'bandpass';
+        f1.frequency.setValueAtTime(680, st);
+        f1.frequency.exponentialRampToValueAtTime(420, st + 0.44);
+        f1.Q.value = 3.2;
+        const f2 = ctx.createBiquadFilter();
+        f2.type = 'bandpass';
+        f2.frequency.setValueAtTime(1260, st);
+        f2.frequency.exponentialRampToValueAtTime(780, st + 0.40);
+        f2.Q.value = 3.6;
+
+        const g1 = ctx.createGain();
+        g1.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st);
+        g1.gain.linearRampToValueAtTime(safeExpVal(0.145), st + 0.05);
+        g1.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + 0.44);
+
+        const g2 = ctx.createGain();
+        g2.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st);
+        g2.gain.linearRampToValueAtTime(safeExpVal(0.085), st + 0.045);
+        g2.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + 0.40);
+
+        bSrc.connect(f1);
+        bSrc.connect(f2);
+        f1.connect(g1);
+        f2.connect(g2);
+        g1.connect(dest);
+        g2.connect(dest);
+        bSrc.onended = () => safeDisconnectAll([bSrc, f1, f2, g1, g2]);
         bSrc.start(st);
-        bSrc.stop(st + 0.44);
+        bSrc.stop(st + 0.46);
     }
 }
 
@@ -431,27 +514,28 @@ function playRevealDropLurker(extra, dest, panner, t0) {
     }
 }
 
-/** 3. SPRINTER：鋭い風圧打撃＋最強ガラス激突「バァン！」＋荒く短い掠れ息 */
+/** 3. SPRINTER：鋭い風圧打撃＋最強ガラス激突「バァン！」＋荒く短い掠れ息＋冷たい不協和うなり */
 function playRevealSprinter(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     playBangGlassBase(extra, dest, t0, 1.16, 154);
 
     const st = t0 + AMBUSH_SOUND_RECIPES.bangBase.signatureDelaySec;
-    const dur = 0.50;
+    const punchDur = 0.48;
+    const droneDur = 0.54;
 
-    // 衝撃の低い風圧パンチ（最長ノードで panner 解放）
+    // 衝撃の低い風圧パンチ
     const pOsc = ctx.createOscillator();
     const pGain = ctx.createGain();
     pOsc.type = 'triangle';
     pOsc.frequency.setValueAtTime(132, st);
-    pOsc.frequency.exponentialRampToValueAtTime(44, st + dur);
+    pOsc.frequency.exponentialRampToValueAtTime(44, st + punchDur);
     pGain.gain.setValueAtTime(safeExpVal(0.22), st);
-    pGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + dur);
+    pGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + punchDur);
     pOsc.connect(pGain);
     pGain.connect(dest);
-    pOsc.onended = () => safeDisconnectAll([pOsc, pGain, panner]);
+    pOsc.onended = () => safeDisconnectAll([pOsc, pGain]);
     pOsc.start(st);
-    pOsc.stop(st + dur + 0.025);
+    pOsc.stop(st + punchDur + 0.02);
 
     // 疾走直後の荒く短い掠れ息（ハァッ…）
     if (noiseBuffer) {
@@ -473,6 +557,38 @@ function playRevealSprinter(extra, dest, panner, t0) {
         wSrc.start(st + 0.02);
         wSrc.stop(st + 0.41);
     }
+
+    // 冷たく引き攣るホラー不協和うなり（148 / 157Hz, LPF 320→170Hz・最長ノードで panner 解放）
+    const u1 = ctx.createOscillator();
+    const u2 = ctx.createOscillator();
+    const uLp = ctx.createBiquadFilter();
+    const uGain = ctx.createGain();
+    u1.type = 'sawtooth';
+    u1.frequency.setValueAtTime(148, st);
+    u1.frequency.exponentialRampToValueAtTime(132, st + droneDur);
+    u2.type = 'triangle';
+    u2.frequency.setValueAtTime(157, st);
+    u2.frequency.exponentialRampToValueAtTime(140, st + droneDur);
+    uLp.type = 'lowpass';
+    uLp.frequency.setValueAtTime(320, st);
+    uLp.frequency.exponentialRampToValueAtTime(170, st + droneDur);
+    uGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st);
+    uGain.gain.linearRampToValueAtTime(safeExpVal(0.13), st + 0.05);
+    uGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + droneDur);
+    u1.connect(uLp);
+    u2.connect(uLp);
+    uLp.connect(uGain);
+    uGain.connect(dest);
+    let cleaned = false;
+    u1.onended = () => {
+        if (cleaned) return;
+        cleaned = true;
+        safeDisconnectAll([u1, u2, uLp, uGain, panner]);
+    };
+    u1.start(st);
+    u2.start(st);
+    u1.stop(st + droneDur + 0.025);
+    u2.stop(st + droneDur + 0.025);
 }
 
 /** 4. MIMIC：ガラス激突 ＋ 首がグキッと折れる乾いた2連骨クラック＋低うなり */
@@ -685,16 +801,133 @@ function playRevealRealMimic(extra, dest, panner, t0) {
     d2.stop(st + dur + 0.025);
 }
 
+/** 7. REAL_BREAKER：最強ガラス激突 ＋ コンクリート粉塵3打 ＋ 巨体の重く湿った二重フォーマント吐息 ＋ 低い鉄骨不協和(怪獣咆哮ゼロ) */
+function playRevealRealBreaker(extra, dest, panner, t0) {
+    const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
+    playBangGlassBase(extra, dest, t0, 1.12, 146);
+
+    const st = t0 + AMBUSH_SOUND_RECIPES.bangBase.signatureDelaySec;
+    const dur = 0.60;
+
+    if (noiseBuffer) {
+        // パラパラ落ちるコンクリート粉塵・細片（3打）
+        const dustDelays = [0.02, 0.10, 0.19];
+        const dustHz = [1520, 1180, 880];
+        const dustGains = [0.12, 0.10, 0.08];
+        for (let i = 0; i < dustDelays.length; i++) {
+            const dt = st + dustDelays[i];
+            const dSrc = ctx.createBufferSource();
+            dSrc.buffer = noiseBuffer;
+            const dFilter = ctx.createBiquadFilter();
+            dFilter.type = 'bandpass';
+            dFilter.frequency.setValueAtTime(dustHz[i], dt);
+            dFilter.Q.value = 2.4;
+            const dGain = ctx.createGain();
+            dGain.gain.setValueAtTime(safeExpVal(dustGains[i]), dt);
+            dGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt + 0.055);
+            dSrc.connect(dFilter);
+            dFilter.connect(dGain);
+            dGain.connect(dest);
+            dSrc.onended = () => safeDisconnectAll([dSrc, dFilter, dGain]);
+            dSrc.start(dt);
+            dSrc.stop(dt + 0.07);
+        }
+
+        // 巨体の重く湿った二重フォーマント掠れ吐息（BP 520→340Hz ＋ 1080→720Hz）
+        const bDur = 0.54;
+        const bSrc = ctx.createBufferSource();
+        bSrc.buffer = noiseBuffer;
+        const f1 = ctx.createBiquadFilter();
+        f1.type = 'bandpass';
+        f1.frequency.setValueAtTime(520, st);
+        f1.frequency.exponentialRampToValueAtTime(340, st + bDur);
+        f1.Q.value = 3.2;
+        const f2 = ctx.createBiquadFilter();
+        f2.type = 'bandpass';
+        f2.frequency.setValueAtTime(1080, st);
+        f2.frequency.exponentialRampToValueAtTime(720, st + bDur * 0.90);
+        f2.Q.value = 3.6;
+        const g1 = ctx.createGain();
+        g1.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st);
+        g1.gain.linearRampToValueAtTime(safeExpVal(0.17), st + 0.07);
+        g1.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + bDur);
+        const g2 = ctx.createGain();
+        g2.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st);
+        g2.gain.linearRampToValueAtTime(safeExpVal(0.10), st + 0.06);
+        g2.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + bDur * 0.90);
+        bSrc.connect(f1);
+        bSrc.connect(f2);
+        f1.connect(g1);
+        f2.connect(g2);
+        g1.connect(dest);
+        g2.connect(dest);
+        bSrc.onended = () => safeDisconnectAll([bSrc, f1, f2, g1, g2]);
+        bSrc.start(st);
+        bSrc.stop(st + bDur + 0.02);
+    }
+
+    // 低い鉄骨不協和うなり（74 / 78.5Hz, LPF 230→130Hz・最長ノードで panner 解放）
+    const d1 = ctx.createOscillator();
+    const d2 = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const dg = ctx.createGain();
+    d1.type = 'sawtooth';
+    d1.frequency.setValueAtTime(74, st);
+    d1.frequency.linearRampToValueAtTime(64, st + dur);
+    d2.type = 'triangle';
+    d2.frequency.setValueAtTime(78.5, st);
+    d2.frequency.linearRampToValueAtTime(68, st + dur);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(230, st);
+    lp.frequency.exponentialRampToValueAtTime(130, st + dur);
+    dg.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st);
+    dg.gain.linearRampToValueAtTime(safeExpVal(0.19), st + 0.055);
+    dg.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, st + dur);
+    d1.connect(lp);
+    d2.connect(lp);
+    lp.connect(dg);
+    dg.connect(dest);
+    let cleaned = false;
+    d1.onended = () => {
+        if (cleaned) return;
+        cleaned = true;
+        safeDisconnectAll([d1, d2, lp, dg, panner]);
+    };
+    d1.start(st);
+    d2.start(st);
+    d1.stop(st + dur + 0.025);
+    d2.stop(st + dur + 0.025);
+}
+
 /**
  * ============================================================================
  * 4. STARE 型 8 種：点灯リビール固有サウンド(ヒビなし静寂・電子音感ゼロ)
  * ============================================================================
  */
 
-/** 7. CEILING：窓上枠の天井板が「ギシッ…」と軋む木質共鳴 ＋ 逆さまの顔から漏れる湿った低い吐息 */
+/** 8. CEILING：0.00s 乾いた天井板木質クラック ＋ 木質軋み共鳴 ＋ 逆さまの顔から漏れる湿った低い吐息 */
 function playRevealCeiling(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     const creakDur = 0.42;
+
+    // 0.00s：天井板が軋んで鳴る乾いた木質クラック（BP 1180Hz, 45ms）
+    if (noiseBuffer) {
+        const crSrc = ctx.createBufferSource();
+        crSrc.buffer = noiseBuffer;
+        const crFilter = ctx.createBiquadFilter();
+        crFilter.type = 'bandpass';
+        crFilter.frequency.setValueAtTime(1180, t0);
+        crFilter.Q.value = 2.2;
+        const crGain = ctx.createGain();
+        crGain.gain.setValueAtTime(safeExpVal(0.18), t0);
+        crGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.045);
+        crSrc.connect(crFilter);
+        crFilter.connect(crGain);
+        crGain.connect(dest);
+        crSrc.onended = () => safeDisconnectAll([crSrc, crFilter, crGain]);
+        crSrc.start(t0);
+        crSrc.stop(t0 + 0.06);
+    }
 
     // 天井板の木質軋み（ギシッ…）
     const cOsc = ctx.createOscillator();
@@ -772,7 +1005,7 @@ function playRevealCeiling(extra, dest, panner, t0) {
     }
 }
 
-/** 8. GHOST：低い怨念不協和うなり＋湿った冷気風圧＋冷たい風切り狭帯域ノイズ(純音サイン波撤廃・電子音感ゼロ) */
+/** 9. GHOST：低い怨念不協和うなり＋湿った冷気風圧＋冷たい風切り狭帯域ノイズ(純音サイン波撤廃・電子音感ゼロ) */
 function playRevealGhost(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     const dur = 0.78;
@@ -850,7 +1083,7 @@ function playRevealGhost(extra, dest, panner, t0) {
     }
 }
 
-/** 9. TALL：深い極低不協和うなり ＋ 長い指爪がガラスを「ジリッ…」と擦る乾いた音 */
+/** 10. TALL：深い極低不協和うなり ＋ 長い指爪がガラスを「ジリッ…」と擦る乾いた音 */
 function playRevealTall(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     const dur = 0.80;
@@ -922,7 +1155,7 @@ function playRevealTall(extra, dest, panner, t0) {
     }
 }
 
-/** 10. HAT_WOMAN：閉まった強化ガラスの向こうから低くくぐもって響く2連の「ポ…ポ…」＋薄い冷気余韻 */
+/** 11. HAT_WOMAN：閉まった強化ガラスの向こうから低くくぐもって響く2連の「ポ…ポ…」＋薄い冷気余韻 */
 function playRevealHatWoman(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
 
@@ -1005,7 +1238,7 @@ function playRevealHatWoman(extra, dest, panner, t0) {
     }
 }
 
-/** 11. SPLIT_SHADOW：監視カメラの短い砂嵐ノイズ「ザッ…」＋ 空間歪み低うなり */
+/** 12. SPLIT_SHADOW：監視カメラの短い砂嵐ノイズ「ザッ…」＋ 空間歪み低うなり */
 function playRevealSplitShadow(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     const dur = 0.70;
@@ -1063,7 +1296,7 @@ function playRevealSplitShadow(extra, dest, panner, t0) {
     d2.stop(t0 + dur + 0.03);
 }
 
-/** 12. REAL_MONSTER：監視カメラ低周波圧迫ドローン ＋ 5本指ガラス密着擦れ ＋ 極薄静電ノイズ */
+/** 13. REAL_MONSTER：監視カメラ低周波圧迫ドローン ＋ 5本指ガラス密着擦れ ＋ 極薄静電ノイズ */
 function playRevealRealMonster(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     const dur = 0.82;
@@ -1147,7 +1380,7 @@ function playRevealRealMonster(extra, dest, panner, t0) {
     }
 }
 
-/** 13. REAL_HOOD：ボロ布が窓枠へ擦れる低い布擦れ音 ＋ 第三の目で見据える湿った低い掠れ吐息 */
+/** 14. REAL_HOOD：ボロ布が窓枠へ擦れる低い布擦れ音 ＋ 第三の目で見据える湿った低い掠れ吐息 */
 function playRevealRealHood(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     const dur = 0.74;
@@ -1213,7 +1446,7 @@ function playRevealRealHood(extra, dest, panner, t0) {
     tOsc.stop(t0 + dur + 0.03);
 }
 
-/** 14. REAL_WOMAN_MIMIC：主役の2連引き攣った掠れ笑い風吐息 ＋ 低い擦弦帯域の不協和うなり */
+/** 15. REAL_WOMAN_MIMIC：主役の2連引き攣った掠れ笑い風吐息 ＋ 低い擦弦帯域の不協和うなり */
 function playRevealRealWomanMimic(extra, dest, panner, t0) {
     const { ctx, noiseBuffer, safeDisconnectAll, safeExpVal } = extra;
     const dur = 0.78;
@@ -1283,7 +1516,7 @@ function playRevealRealWomanMimic(extra, dest, panner, t0) {
 
 /**
  * ============================================================================
- * 5. 点灯リビール効果音 統合ディスパッチャ（全14種網羅＋安全フォールバック）
+ * 5. 点灯リビール効果音 統合ディスパッチャ（全15種網羅＋安全フォールバック）
  * ============================================================================
  */
 
@@ -1310,7 +1543,7 @@ export function playAmbushReveal(kind, pan = 0, isBang = false, delaySec = 0) {
         panner = panBus.panner;
 
         switch (kind) {
-            // BANG 型 6 種
+            // BANG 型 7 種
             case ENTITY_KIND.CRAWLER:
                 playRevealCrawler(extra, dest, panner, t0);
                 return;
@@ -1328,6 +1561,9 @@ export function playAmbushReveal(kind, pan = 0, isBang = false, delaySec = 0) {
                 return;
             case ENTITY_KIND.REAL_MIMIC:
                 playRevealRealMimic(extra, dest, panner, t0);
+                return;
+            case ENTITY_KIND.REAL_BREAKER:
+                playRevealRealBreaker(extra, dest, panner, t0);
                 return;
 
             // STARE 型 8 種

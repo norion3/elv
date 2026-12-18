@@ -1,9 +1,12 @@
 /**
  * director_pacing.js
- * @version v21.0 (Full-Screen Ambush Blackout & Reveal Flash - Phase 2)
+ * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 6)
  * @changes
- *   - [v21.0] PACING_CONFIG.AMBUSH_BLACKOUT_SEC を 0.62 → 0.72 へ延長し、暗闇襲撃音終了(0.455s)から再点灯までの完全漆黒・完全無音の溜めを 165ms → 265ms へ強化
- *   - [v21.0] executeLeftBehindAmbushStrike() の暗転突入時に worldState.hud.hintText = '……' へ切り替え、明転時('……外で何かが起きました')との対比を明確化（安全階・通常防御階・追撃＆凝視ロジックは完全無変更）
+ *   - [v22.0] 5体目のリアル怪物(ENTITY_KIND.REAL_BREAKER)対応として、prepareLeftBehindAmbush() および executeLeftBehindAmbushStrike() に breachPhase = 'chase' / breachTimer = 0 / breachYRatio = 1 への即時正規化ガードを追加（未出現から暗転追撃へ呼ばれた場合は breachStarted = false を維持し、壁穴が突然生える矛盾と破壊途中硬直を完全根絶）
+ *   - [v22.0] revealLeftBehindAmbush() の BANG 激突シェイク強度連携へ ENTITY_KIND.REAL_BREAKER(shakeTime: 0.44 / shakeMagnitude: 14) を追加（安全階・通常防御階・暗転時間・その他全ロジックは完全無変更）
+ *   - [v21.0] (Full-Screen Ambush Blackout & Reveal Flash - Phase 2)
+ *            - PACING_CONFIG.AMBUSH_BLACKOUT_SEC を 0.62 → 0.72 へ延長し、暗闇襲撃音終了(0.455s)から再点灯までの完全漆黒・完全無音の溜めを 165ms → 265ms へ強化
+ *            - executeLeftBehindAmbushStrike() の暗転突入時に worldState.hud.hintText = '……' へ切り替え、明転時('……外で何かが起きました')との対比を明確化（安全階・通常防御階・追撃＆凝視ロジックは完全無変更）
  *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 3)
  *            - 暗転中・無音のタメ区間・固有予兆音ミュート区間の判定ヘルパー isAmbushBlackout(sc) / isAmbushSilenceHold(sc) / isAmbushCueMuted(sc) を実装し、directorPacing へ公開（0.25s 予兆音停止 ＋ 0.70s〜0.95s 完全無音のタメ ＋ 暗転凍結の2段階静寂ガード基盤）
  *            - 追撃化け物が中央の金属ドア支柱(0.409w〜0.591w)裏へ隠れる幾何問題を解消するため、追撃誘導レーンおよび未出現時初期レーンを人間の肩越しにくっきり覗く sideSign * 0.42(AMBUSH_CHASE_ABS_LANE) へ補正
@@ -288,6 +291,10 @@ export function prepareLeftBehindAmbush(sc, humanEnt) {
         attacker.depth = PACING_CONFIG.AMBUSH_SPAWN_DEPTH;
         attacker.lane = chaseLane;
         attacker.targetLane = chaseLane;
+        if (attacker.kind === ENTITY_KIND.REAL_BREAKER) {
+            // 未出現から暗転追撃へ呼ばれた場合は破壊口を突然生やさない
+            attacker.breachStarted = false;
+        }
     }
 
     // DROP_LURKER が天井潜伏(cling)のまま硬直するのを防ぐため即座に床這い追撃へ移行
@@ -295,6 +302,13 @@ export function prepareLeftBehindAmbush(sc, humanEnt) {
         attacker.dropPhase = 'rush';
         attacker.dropTimer = 0;
         attacker.dropYRatio = 1;
+    }
+
+    // REAL_BREAKER が破壊・落下途中(breaching)のまま硬直するのを防ぐため即座に追撃状態へ正規化
+    if (attacker.kind === ENTITY_KIND.REAL_BREAKER && attacker.breachPhase !== 'chase') {
+        attacker.breachPhase = 'chase';
+        attacker.breachTimer = 0;
+        attacker.breachYRatio = 1;
     }
 
     // 変貌タメ残留による硬直を防止
@@ -361,7 +375,7 @@ function executeLeftBehindAmbushStrike(sc) {
     worldState.lightIntensity = 0.02;
     worldState.hud.hintText = '……';
 
-    // クールダウン干渉ゼロの停電スパーク(0.00s)＋暗闇襲撃音(+0.07s〜0.455s)を発火（以降 265ms 漆黒無音）
+    // クールダウン干渉ゼロの停電スパーク(0.00s)＋暗闇襲撃音(+0.12s〜0.48s)を発火（以降 240ms 漆黒無音）
     audioAmbush.playAmbushBlackoutAndFate(calcPanFromLane(targetLane), 0);
 
     // 外に取り残されていた出現済み人間を全員暗闇へ消す
@@ -396,6 +410,11 @@ function executeLeftBehindAmbushStrike(sc) {
             attacker.dropTimer = 0;
             attacker.dropYRatio = 1;
         }
+        if (attacker.kind === ENTITY_KIND.REAL_BREAKER) {
+            attacker.breachPhase = 'chase';
+            attacker.breachTimer = 0;
+            attacker.breachYRatio = 1;
+        }
         if (attacker.kind === ENTITY_KIND.SPLIT_SHADOW) {
             attacker.splitAmount = 1.0;
         }
@@ -406,7 +425,7 @@ function executeLeftBehindAmbushStrike(sc) {
  * 0.72s 暗転明けの再点灯瞬間(1.67s)の処理：
  * - 1フレームでパッと鮮明に点灯(0.28s間 lightIntensity >= 0.72 保証で FLICKER 暗失敗ゼロ)
  * - BANG 型のみこの点灯瞬間に初めてヒビ＆強シェイクを炸裂
- * - 全14種 怪物ごとの専用点灯リビール効果音 audioAmbush.playAmbushReveal() を発火
+ * - 全15種 怪物ごとの専用点灯リビール効果音 audioAmbush.playAmbushReveal() を発火
  * @param {object} sc
  */
 function revealLeftBehindAmbush(sc) {
@@ -445,7 +464,7 @@ function revealLeftBehindAmbush(sc) {
         }
         addGlassImpact(side, true, baseOffsetY + (Math.random() - 0.5) * 0.04, Math.random() * 100);
 
-        if (attacker.kind === ENTITY_KIND.SPRINTER) {
+        if (attacker.kind === ENTITY_KIND.SPRINTER || attacker.kind === ENTITY_KIND.REAL_BREAKER) {
             worldState.shakeTime = Math.max(worldState.shakeTime, 0.44);
             worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 14);
         } else if (attacker.kind === ENTITY_KIND.REAL_MIMIC) {
@@ -458,7 +477,7 @@ function revealLeftBehindAmbush(sc) {
         triggerViewportShake();
     }
 
-    // 全14種の化け物それぞれの専用点灯リビール効果音を発火
+    // 全15種の化け物それぞれの専用点灯リビール効果音を発火
     audioAmbush.playAmbushReveal(attacker.kind, pan, isBang, 0);
 }
 

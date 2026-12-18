@@ -1,8 +1,12 @@
 /**
  * constants.js
- * @version v21.0 (Full-Screen Ambush Blackout & Reveal Flash - Phase 1)
+ * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 1)
  * @changes
- *   - [v21.0] キャッシュバージョン MODULE_VER を '21' へ更新
+ *   - [v22.0] キャッシュバージョン MODULE_VER を '22' へ更新
+ *   - [v22.0] 既存14種の化け物を1体も削らず新規22階枠(50%で新怪物／50%で安全人間階)を追加するため、GAME_CONFIG.FLOOR_NUMBERS を全21停車階 → 全22停車階(48F〜2F・ケーブル軋み節目 idx 5/9/14/18 はすべて3階差維持)へ拡張
+ *   - [v22.0] 5体目のリアル怪物(ENTITY_KIND.REAL_BREAKER: 壁を破る異質な化け物)を追加し、MONSTER_GLASS_BEHAVIOR(BANG)・JUMPSCARE_STYLE.REAL_WALL_CRUSH・MONSTER_JUMPSCARE_STYLE・MONSTER_LABELS・MONSTER_TIPS を追加
+ *   - [v21.0] (Full-Screen Ambush Blackout & Reveal Flash - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '21' へ更新
  *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '20' へ更新
  *   - [v19.0] (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 1)
@@ -69,7 +73,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '21';
+export const MODULE_VER = '22';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -119,7 +123,7 @@ export const GAME_CONFIG = Object.freeze({
     TOTAL_HUMANS: 15,
     FLOOR_NUMBERS: Object.freeze([
         48, 46, 44, 42, 40, 37, 35, 33, 31, 28,
-        26, 24, 22, 20, 17, 15, 13, 10, 7, 4, 2
+        26, 24, 22, 20, 17, 15, 13, 11, 8, 6, 4, 2
     ])
 });
 
@@ -136,7 +140,7 @@ export const GAME_STATE = Object.freeze({
     CLEAR: 'CLEAR'
 });
 
-/** エンティティ種別列挙（人間3種＋化け物14種） */
+/** エンティティ種別列挙（人間3種＋化け物15種） */
 export const ENTITY_KIND = Object.freeze({
     HUMAN: 'human',
     REAL_HUMAN: 'realHuman',
@@ -154,7 +158,8 @@ export const ENTITY_KIND = Object.freeze({
     REAL_MONSTER: 'realMonster',
     REAL_HOOD: 'realHood',
     REAL_MIMIC: 'realMimic',
-    REAL_WOMAN_MIMIC: 'realWomanMimic'
+    REAL_WOMAN_MIMIC: 'realWomanMimic',
+    REAL_BREAKER: 'realBreaker'
 });
 
 /** 廊下の照明モード列挙 */
@@ -193,6 +198,7 @@ export const MONSTER_GLASS_BEHAVIOR = Object.freeze({
     [ENTITY_KIND.DROP_LURKER]: GLASS_BEHAVIOR.BANG,
     [ENTITY_KIND.SPRINTER]: GLASS_BEHAVIOR.BANG,
     [ENTITY_KIND.REAL_MIMIC]: GLASS_BEHAVIOR.BANG,
+    [ENTITY_KIND.REAL_BREAKER]: GLASS_BEHAVIOR.BANG,
     [ENTITY_KIND.TALL]: GLASS_BEHAVIOR.STARE,
     [ENTITY_KIND.GHOST]: GLASS_BEHAVIOR.STARE,
     [ENTITY_KIND.CEILING]: GLASS_BEHAVIOR.STARE,
@@ -203,7 +209,7 @@ export const MONSTER_GLASS_BEHAVIOR = Object.freeze({
     [ENTITY_KIND.REAL_WOMAN_MIMIC]: GLASS_BEHAVIOR.STARE
 });
 
-/** 化け物侵入時の12系統ゲームオーバー襲撃演出スタイル */
+/** 化け物侵入時の13系統ゲームオーバー襲撃演出スタイル */
 export const JUMPSCARE_STYLE = Object.freeze({
     BITE: 'bite',
     BLACKOUT_PEEK: 'blackoutPeek',
@@ -216,7 +222,8 @@ export const JUMPSCARE_STYLE = Object.freeze({
     REAL_STARE: 'realStare',
     REAL_HOOD_PEEK: 'realHoodPeek',
     REAL_JAW_SPLIT: 'realJawSplit',
-    REAL_WOMAN_SMILE: 'realWomanSmile'
+    REAL_WOMAN_SMILE: 'realWomanSmile',
+    REAL_WALL_CRUSH: 'realWallCrush'
 });
 
 /** 化け物種別ごとの襲撃演出スタイルマップ */
@@ -234,7 +241,8 @@ export const MONSTER_JUMPSCARE_STYLE = Object.freeze({
     [ENTITY_KIND.REAL_MONSTER]: JUMPSCARE_STYLE.REAL_STARE,
     [ENTITY_KIND.REAL_HOOD]: JUMPSCARE_STYLE.REAL_HOOD_PEEK,
     [ENTITY_KIND.REAL_MIMIC]: JUMPSCARE_STYLE.REAL_JAW_SPLIT,
-    [ENTITY_KIND.REAL_WOMAN_MIMIC]: JUMPSCARE_STYLE.REAL_WOMAN_SMILE
+    [ENTITY_KIND.REAL_WOMAN_MIMIC]: JUMPSCARE_STYLE.REAL_WOMAN_SMILE,
+    [ENTITY_KIND.REAL_BREAKER]: JUMPSCARE_STYLE.REAL_WALL_CRUSH
 });
 
 /** 化け物名称（ゲーム内表記を「人間」「化け物」で一貫統一） */
@@ -252,7 +260,8 @@ export const MONSTER_LABELS = Object.freeze({
     [ENTITY_KIND.REAL_MONSTER]: '異質な化け物',
     [ENTITY_KIND.REAL_HOOD]: '布を被った化け物',
     [ENTITY_KIND.REAL_MIMIC]: '人に化けた異質な化け物',
-    [ENTITY_KIND.REAL_WOMAN_MIMIC]: '女性に化けた異質な化け物'
+    [ENTITY_KIND.REAL_WOMAN_MIMIC]: '女性に化けた異質な化け物',
+    [ENTITY_KIND.REAL_BREAKER]: '壁を破る異質な化け物'
 });
 
 /** ゲームオーバー時の簡潔な敗因ヒント（iPhone幅で読みやすい2行統一） */
@@ -270,7 +279,8 @@ export const MONSTER_TIPS = Object.freeze({
     [ENTITY_KIND.REAL_MONSTER]: '暗闇の向こうに潜む異質な人影を見たらすぐ「閉」を押しましょう。',
     [ENTITY_KIND.REAL_HOOD]: 'ボロ布と額の第三の目を見たらすぐ「閉」を押しましょう。',
     [ENTITY_KIND.REAL_MIMIC]: '近づいたときの顔や首の異変を見たらすぐ「閉」を押しましょう。',
-    [ENTITY_KIND.REAL_WOMAN_MIMIC]: '近づいたときの口元や目の異変を見たらすぐ「閉」を押しましょう。'
+    [ENTITY_KIND.REAL_WOMAN_MIMIC]: '近づいたときの口元や目の異変を見たらすぐ「閉」を押しましょう。',
+    [ENTITY_KIND.REAL_BREAKER]: '壁や扉が破れたら、人間を乗せてすぐ「閉」を押しましょう。'
 });
 
 /** 廊下左右に奥まで並ぶ6枚の部屋ドア定義（手前・中・奥） */
