@@ -1,9 +1,12 @@
 /**
  * main.js
- * @version v18.0 (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 6)
+ * @version v19.0 (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 4)
  * @changes
- *   - [v18.0] キャッシュバスター統一バージョン APP_VER を '18' へ更新し、新規2モジュール含む全25モジュールへ自動伝播
- *   - [v18.0] Promise.all 並列ロードへ新規リアルフォーリー音響モジュール(./audio_foley.js)を追加し、bootApp() 実行前の audioEngine への自己登録完了を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v19.0] キャッシュバスター統一バージョン APP_VER を '19' へ更新し、新規モジュール含む全26モジュールへ自動伝播
+ *   - [v19.0] Promise.all 並列ロードへ新規乗り遅れ暗転＆全14種怪物別点灯効果音モジュール(./audio_ambush.js)を追加し、bootApp() 実行前の並列読み込み完了を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 6)
+ *            - キャッシュバスター統一バージョン APP_VER を '18' へ更新し、新規2モジュール含む全25モジュールへ自動伝播
+ *            - Promise.all 並列ロードへ新規リアルフォーリー音響モジュール(./audio_foley.js)を追加し、bootApp() 実行前の audioEngine への自己登録完了を保証（起動シーケンス・メインループ本体は無変更）
  *   - [v17.0] (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 6)
  *            - キャッシュバスター統一バージョン APP_VER を '17' へ更新し、全23モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v16.0] (Real Trio Rush & 6-Mode Formation - Phase 3)
@@ -54,7 +57,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '18';
+export const APP_VER = '19';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';
@@ -107,6 +110,7 @@ const [
     import(`./audio_extra.js${_Q}`),
     import(`./audio_horror.js${_Q}`),
     import(`./audio_foley.js${_Q}`),
+    import(`./audio_ambush.js${_Q}`),
     import(`./monsters_extra.js${_Q}`),
     import(`./monster_real.js${_Q}`),
     import(`./monster_real2.js${_Q}`),

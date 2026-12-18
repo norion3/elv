@@ -1,17 +1,22 @@
 /**
  * director_pacing.js
- * @version v18.0 (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 4)
+ * @version v19.0 (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 3)
  * @changes
- *   - [v18.0] 既存 simulation.js を肥大化させずにホラーの「間(ま)」と乗り遅れ襲撃シーケンスを一元制御する完全ステートレス演出ディレクターを新規作成
- *   - [v18.0] import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v18.0] 乗り遅れ演出の厳格2分岐を実装：
- *             ① 怪物がいない安全階(hasActiveMonsterOnFloor === false)では暗転・消滅・襲撃音を一切発火せず、今まで通り窓を叩いてそのまま降下
- *             ② 怪物がいる階で人間が乗り遅れた場合：既存または廊下奥暗がり(depth: 0.78)から出現させた化け物を同じ窓側へ急追撃(DROP_LURKERは即着地移行で硬直根絶) → 背後 depth <= 0.36 で人間の2回目ノックを抑止(一瞬の無音のタメ) → depth <= 0.24 到達(かつ人間ノック >= 0.38s／最長1.10s保険)で 0.22s 完全暗転＋playLeftBehindFate＋裏ヒビ刻み＋人間 takenAway 消滅＆同じ窓の目の前へ化け物を瞬間配置 → 明転後に '……外で何かが起きました' ＆ 凍りつく 0.95s 凝視の間を確保
- *   - [v18.0] 早送り感ゼロの POST_CLOSE 接近速度(STARE: 0.42 / BANG: 0.56 / 人間: 0.46)＋窓前凝視余韻(STARE: 1.05s / BANG: 0.92s・通常上限 2.65s / 乗り遅れ襲撃上限 3.40s)を実装
- *   - [v18.0] 到着直後 0.32s の遠方足音静寂保護(SPRINTER除外・stepAccum <= 0.85 クランプで解禁直後の連打防止)を実装
+ *   - [v19.0] audio_horror.js の高優先クールダウン干渉を完全に排除するため、暗転音＆点灯リビール音の参照先を新規モジュール audio_ambush.js(audioAmbush) へ切替
+ *   - [v19.0] 人間が窓を必死に叩く時間を 0.38s → 0.95s へ延長し、shouldSuppressHumanSecondKnock() を hitGlassTime >= 0.70s 基準へ変更することで、化け物の初期距離に依らず「2連ノック×2回(計4打) → 250ms の無音のタメ → 3回目暴発ゼロ」を厳密保証
+ *   - [v19.0] 追撃化け物の速度を残り距離連動の動的追撃速度(0.08〜0.78/s)へ変更し、開始位置より後ろへ戻さず入口到達(0.055)も防ぐ安全最小深度クランプ(0.14)により、背後足踏み硬直・後ろワープ・暗転前ガラス暴発を完全根絶
+ *   - [v19.0] 暗転時間を 0.22s → 0.62s(0.00s停電スパーク → +0.07s〜0.455s暗闇襲撃音 → 165ms漆黒無音)へ延長し、暗転中は同フロア全エンティティの移動速度を 0 凍結して2体化け物階での割り込み発音を物理遮断
+ *   - [v19.0] 暗転中のヒビ先浮きを廃止し、0.62s 後の再点灯瞬間に「1フレーム鮮明点灯(0.28s間 lightIntensity >= 0.72 保証で FLICKER 暗失敗ゼロ)＋人間消滅＆同じ窓の目の前に怪物＋BANG型のみ点灯瞬間ヒビ＆シェイク＋全14種怪物別リビール音 audioAmbush.playAmbushReveal()＋'……外で何かが起きました'」を 0ms 同時発火
+ *   - [v19.0] 明転後の凍りつく凝視の間を 0.95s → 1.15s、襲撃階ハード上限を 3.40s → 4.80s へ拡張し、ぶつ切り発車を完全根絶（安全階・通常防御階・到着初動静寂は完全無変更）
+ *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 4)
+ *            - 既存 simulation.js を肥大化させずにホラーの「間(ま)」と乗り遅れ襲撃シーケンスを一元制御する完全ステートレス演出ディレクターを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - 乗り遅れ演出の厳格2分岐(怪物がいない安全階では暗転・消滅・襲撃音なし／怪物がいる階では背後追撃→暗転→同じ窓の目の前に化け物配置)を実装
+ *            - 早送り感ゼロの POST_CLOSE 接近速度(STARE: 0.42 / BANG: 0.56 / 人間: 0.46)＋窓前凝視余韻(STARE: 1.05s / BANG: 0.92s)を実装
+ *            - 到着直後 0.32s の遠方足音静寂保護(SPRINTER除外・stepAccum <= 0.85 クランプ)を実装
  *
  * 責務：ホラー演出の「間(ま)」、到着初動静寂、POST_CLOSE 窓前凝視余韻、および乗り遅れ人間への背後襲撃シーケンスの完全ステートレス制御
- *       ※Tier 2モジュールとして constants.js / world_state.js / audio_horror.js のみ参照（循環参照ゼロ・リトライ残留状態ゼロ）
+ *       ※Tier 2モジュールとして constants.js / world_state.js / audio_ambush.js のみ参照（循環参照ゼロ・リトライ残留状態ゼロ）
  */
 
 const _Q = new URL(import.meta.url).search;
@@ -25,13 +30,14 @@ const [
     },
     {
         worldState,
-        addGlassImpact
+        addGlassImpact,
+        triggerViewportShake
     },
-    { audioHorror }
+    { audioAmbush }
 ] = await Promise.all([
     import(`./constants.js${_Q}`),
     import(`./world_state.js${_Q}`),
-    import(`./audio_horror.js${_Q}`)
+    import(`./audio_ambush.js${_Q}`)
 ]);
 
 /**
@@ -59,17 +65,19 @@ export const PACING_CONFIG = Object.freeze({
 
     /** 乗り遅れ人間への背後襲撃シーケンス（怪物がいる階限定） */
     AMBUSH_SPAWN_DEPTH: 0.78,
-    AMBUSH_CHASE_MIN_SPEED: 0.72,
-    AMBUSH_CHASE_MULT: 2.40,
-    AMBUSH_HOLD_BEHIND_DEPTH: 0.20,
-    AMBUSH_SILENCE_DEPTH: 0.36,
+    AMBUSH_CHASE_MIN_SPEED: 0.08,
+    AMBUSH_CHASE_MAX_SPEED: 0.78,
+    AMBUSH_MIN_BEHIND_DEPTH: 0.14,
+    AMBUSH_KNOCK_STOP_SEC: 0.70,
     AMBUSH_TRIGGER_DEPTH: 0.24,
-    AMBUSH_MIN_HUMAN_KNOCK_SEC: 0.38,
-    AMBUSH_MAX_WAIT_SEC: 1.10,
-    AMBUSH_BLACKOUT_SEC: 0.22,
-    AMBUSH_POST_HOLD_SEC: 0.95,
-    AMBUSH_HARD_MAX_SEC: 3.40,
-    AMBUSH_NEXT_BANG_ACCUM: -0.35
+    AMBUSH_MIN_HUMAN_KNOCK_SEC: 0.95,
+    AMBUSH_MAX_WAIT_SEC: 1.15,
+    AMBUSH_BLACKOUT_SEC: 0.62,
+    AMBUSH_REVEAL_LIGHT_HOLD_SEC: 0.28,
+    AMBUSH_REVEAL_MIN_LIGHT: 0.72,
+    AMBUSH_POST_HOLD_SEC: 1.15,
+    AMBUSH_HARD_MAX_SEC: 4.80,
+    AMBUSH_NEXT_BANG_ACCUM: -2.0
 });
 
 /**
@@ -156,8 +164,9 @@ export function isAmbushAttacker(sc, ent) {
 }
 
 /**
- * 取り残された人間の2回目ノックを抑止すべきかを判定する
- * - 怪物がいる階で追撃化け物が背後(depth <= 0.36)まで迫った瞬間、人間のノックを止めて「一瞬の無音のタメ」を作る
+ * 取り残された人間の追加ノックを抑止すべきかを判定する
+ * - 怪物がいる階では 1回目(0.00s/0.17s)＋2回目(0.48s/0.65s) の計4打完了後(hitGlassTime >= 0.70s)で抑止し、
+ *   0.70s〜0.95s の 250ms 間を「ふっと手が止まる無音のタメ」にしつつ 3回目暴発を 0% にする
  * - 怪物がいない安全階では常に false（通常通り切なくノックを続ける）
  * @param {object|null} sc
  * @param {object|null} ent
@@ -166,8 +175,8 @@ export function isAmbushAttacker(sc, ent) {
 export function shouldSuppressHumanSecondKnock(sc, ent) {
     if (!sc || !ent || !ent.isHuman || !ent.hitGlass) return false;
     if (sc.leftBehindFateTriggered) return true;
-    if (sc.ambushActive && sc.ambushAttacker) {
-        return sc.ambushAttacker.depth <= PACING_CONFIG.AMBUSH_SILENCE_DEPTH;
+    if (sc.ambushActive) {
+        return ent.hitGlassTime >= PACING_CONFIG.AMBUSH_KNOCK_STOP_SEC;
     }
     return false;
 }
@@ -232,37 +241,42 @@ export function prepareLeftBehindAmbush(sc, humanEnt) {
     // 変貌タメ残留による硬直を防止
     attacker.revealTimer = 0;
 
+    // 開始位置より後ろへワープさせず、かつ暗転前に入口到達(0.055)を踏まない安全下限深度を確定
+    const minBehind = Math.max(
+        TIMING.ENTITY_ENTRY_DEPTH + 0.025,
+        Math.min(PACING_CONFIG.AMBUSH_MIN_BEHIND_DEPTH, attacker.depth)
+    );
+
     sc.ambushActive = true;
     sc.ambushAttacker = attacker;
     sc.ambushVictim = humanEnt;
     sc.ambushTargetSide = targetSide;
     sc.ambushTargetLane = targetLane;
+    sc.ambushMinDepth = minBehind;
     sc.ambushWaitTimer = 0;
     return true;
 }
 
 /**
- * 背後追撃中の化け物が、人間の最低ノック見せ時間(0.38s)完了前に窓へ先行到達してしまうのを防ぐクランプ
+ * 背後追撃中の化け物が暗転前に入口到達判定(0.055)を踏んで通常ガラス衝突が暴発するのを防ぐ安全クランプ
+ * - 開始時にすでに 0.14 より近かった場合でも後ろへ引き戻さない（後ろワープ 0 件）
  * @param {object|null} sc
  * @param {object|null} ent
  */
 export function clampAmbushAttackerDepth(sc, ent) {
     if (!isAmbushAttacker(sc, ent)) return;
-    const victim = sc.ambushVictim;
-    const victimKnockTime = (victim && Number.isFinite(victim.hitGlassTime))
-        ? victim.hitGlassTime
-        : (sc.ambushWaitTimer || 0);
+    const minDepth = Number.isFinite(sc.ambushMinDepth)
+        ? sc.ambushMinDepth
+        : PACING_CONFIG.AMBUSH_MIN_BEHIND_DEPTH;
 
-    if (
-        victimKnockTime < PACING_CONFIG.AMBUSH_MIN_HUMAN_KNOCK_SEC &&
-        ent.depth < PACING_CONFIG.AMBUSH_HOLD_BEHIND_DEPTH
-    ) {
-        ent.depth = PACING_CONFIG.AMBUSH_HOLD_BEHIND_DEPTH;
+    if (ent.depth < minDepth) {
+        ent.depth = minDepth;
     }
 }
 
 /**
- * 背後到達の瞬間に暗転＋こもった襲撃音＋人間消滅＋同じ窓の目の前への化け物瞬間配置を実行する
+ * 暗転突入瞬間(0.95s)の処理：0.62s 完全暗転開始＋停電＆暗闇襲撃音＋人間消滅＋同じ窓の目の前への怪物配置
+ * ※ヒビ・シェイク・怪物別点灯リビール音は暗転明け(revealLeftBehindAmbush)まで保留し、ヒビ先浮きを完全根絶
  * @param {object} sc
  */
 function executeLeftBehindAmbushStrike(sc) {
@@ -278,9 +292,16 @@ function executeLeftBehindAmbushStrike(sc) {
     sc.ambushActive = false;
     sc.leftBehindBlackoutTimer = PACING_CONFIG.AMBUSH_BLACKOUT_SEC;
     sc.leftBehindPostTimer = 0;
+    sc.leftBehindRevealed = false;
+    sc.leftBehindRevealLightTimer = 0;
+    sc.ambushRevealSide = side;
+    sc.ambushRevealLane = targetLane;
 
-    // 暗転と同時にガラス越しにこもった鈍い衝撃＋掠れ声風ノイズを発火
-    audioHorror.playLeftBehindFate(0, calcPanFromLane(targetLane));
+    // 突入フレームから即座に完全暗転を適用
+    worldState.lightIntensity = 0.02;
+
+    // クールダウン干渉ゼロの停電スパーク(0.00s)＋暗闇襲撃音(+0.07s〜0.455s)を発火（以降 165ms 漆黒無音）
+    audioAmbush.playAmbushBlackoutAndFate(calcPanFromLane(targetLane), 0);
 
     // 外に取り残されていた出現済み人間を全員暗闇へ消す
     const entities = sc.entities;
@@ -291,7 +312,7 @@ function executeLeftBehindAmbushStrike(sc) {
         }
     }
 
-    // 後ろから迫った化け物を「さっきまで人間が叩いていた同じ窓の目の前」へ瞬間配置
+    // 暗闇の裏で、後ろから迫った化け物を「さっきまで人間が叩いていた同じ窓の目の前」へ瞬間配置
     if (attacker && !attacker.entered) {
         attacker.spawned = true;
         attacker.depth = TIMING.ENTITY_GLASS_DEPTH;
@@ -300,11 +321,11 @@ function executeLeftBehindAmbushStrike(sc) {
         attacker.lane = targetLane;
         attacker.hitGlass = true;
         attacker.hitGlassTime = 0;
-        // 明転直後の大音量連打被りを防ぎ、凍りつく凝視の間を確保
+        // 明転後の余計な汎用連打ノック・汎用見守り音・爪擦れを完全抑止
         attacker.bangAccum = PACING_CONFIG.AMBUSH_NEXT_BANG_ACCUM;
         attacker.revealTimer = 0;
-        // 明転直後に playGlassStare が playLeftBehindFate の余韻と重なるのを防ぐ
         attacker.stareSoundPlayed = true;
+        attacker.glassScratchPlayed = true;
 
         if (isMimicEntityKind(attacker.kind)) {
             attacker.revealed = true;
@@ -317,26 +338,71 @@ function executeLeftBehindAmbushStrike(sc) {
         if (attacker.kind === ENTITY_KIND.SPLIT_SHADOW) {
             attacker.splitAmount = 1.0;
         }
-
-        // BANG 型化け物の場合は暗転の裏で窓へヒビだけを刻んでおく（明転時の音被りゼロ）
-        if (attacker.glassBehavior !== GLASS_BEHAVIOR.STARE) {
-            let baseOffsetY = 0.44;
-            if (attacker.kind === ENTITY_KIND.CEILING) {
-                baseOffsetY = 0.24;
-            } else if (attacker.kind === ENTITY_KIND.CRAWLER || attacker.kind === ENTITY_KIND.DROP_LURKER) {
-                baseOffsetY = 0.66;
-            } else if (attacker.kind === ENTITY_KIND.REAL_MIMIC) {
-                baseOffsetY = 0.48;
-            }
-            addGlassImpact(side, true, baseOffsetY + (Math.random() - 0.5) * 0.04, Math.random() * 100);
-            worldState.shakeTime = Math.max(worldState.shakeTime, 0.22);
-            worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 6);
-        }
     }
 }
 
 /**
- * 乗り遅れ襲撃シーケンスおよび暗転→明転テキスト切替を毎フレーム更新する
+ * 0.62s 暗転明けの再点灯瞬間(1.57s)の処理：
+ * - 1フレームでパッと鮮明に点灯(0.28s間 lightIntensity >= 0.72 保証で FLICKER 暗失敗ゼロ)
+ * - BANG 型のみこの点灯瞬間に初めてヒビ＆強シェイクを炸裂
+ * - 全14種 怪物ごとの専用点灯リビール効果音 audioAmbush.playAmbushReveal() を発火
+ * @param {object} sc
+ */
+function revealLeftBehindAmbush(sc) {
+    if (!sc || sc.leftBehindRevealed) return;
+
+    sc.leftBehindRevealed = true;
+    sc.leftBehindRevealLightTimer = PACING_CONFIG.AMBUSH_REVEAL_LIGHT_HOLD_SEC;
+    worldState.lightIntensity = Math.max(
+        worldState.lightIntensity,
+        PACING_CONFIG.AMBUSH_REVEAL_MIN_LIGHT
+    );
+    worldState.hud.hintText = '……外で何かが起きました';
+
+    const attacker = sc.ambushAttacker;
+    if (!attacker || attacker.entered) return;
+
+    const side = sc.ambushRevealSide || attacker.glassSide || 'right';
+    const targetLane = Number.isFinite(sc.ambushRevealLane)
+        ? sc.ambushRevealLane
+        : (attacker.glassTargetLane || attacker.lane);
+    const pan = calcPanFromLane(targetLane);
+    const isBang = attacker.glassBehavior !== GLASS_BEHAVIOR.STARE;
+
+    // 点灯瞬間からポーズ・呼吸アニメーションの経過をクリーンに開始
+    attacker.hitGlassTime = 0;
+    attacker.bangAccum = PACING_CONFIG.AMBUSH_NEXT_BANG_ACCUM;
+
+    if (isBang) {
+        let baseOffsetY = 0.44;
+        if (attacker.kind === ENTITY_KIND.CEILING) {
+            baseOffsetY = 0.24;
+        } else if (attacker.kind === ENTITY_KIND.CRAWLER || attacker.kind === ENTITY_KIND.DROP_LURKER) {
+            baseOffsetY = 0.66;
+        } else if (attacker.kind === ENTITY_KIND.REAL_MIMIC) {
+            baseOffsetY = 0.48;
+        }
+        addGlassImpact(side, true, baseOffsetY + (Math.random() - 0.5) * 0.04, Math.random() * 100);
+
+        if (attacker.kind === ENTITY_KIND.SPRINTER) {
+            worldState.shakeTime = Math.max(worldState.shakeTime, 0.44);
+            worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 14);
+        } else if (attacker.kind === ENTITY_KIND.REAL_MIMIC) {
+            worldState.shakeTime = Math.max(worldState.shakeTime, 0.40);
+            worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 12);
+        } else {
+            worldState.shakeTime = Math.max(worldState.shakeTime, 0.38);
+            worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 11);
+        }
+        triggerViewportShake();
+    }
+
+    // 全14種の化け物それぞれの専用点灯リビール効果音を発火
+    audioAmbush.playAmbushReveal(attacker.kind, pan, isBang, 0);
+}
+
+/**
+ * 乗り遅れ襲撃シーケンスおよび暗転→再点灯リビール演出を毎フレーム更新する
  * - 怪物がいない安全階では何もしない（通常通り窓を叩いてそのまま降下）
  * @param {object|null} sc
  * @param {number} dt
@@ -360,7 +426,7 @@ export function updateLeftBehindAmbush(sc, dt) {
         }
     }
 
-    // 2. 背後追撃フェーズ：化け物を人間と同じ窓側へ寄せつつ、背後到達の瞬間で暗転発火
+    // 2. 背後追撃フェーズ：人間が 0.95s 叩き切り、かつ化け物が背後へ迫った瞬間に 0.62s 暗転発火
     if (sc.ambushActive && !sc.leftBehindFateTriggered) {
         sc.ambushWaitTimer = (Number.isFinite(sc.ambushWaitTimer) ? sc.ambushWaitTimer : 0) + dt;
         const attacker = sc.ambushAttacker;
@@ -389,16 +455,23 @@ export function updateLeftBehindAmbush(sc, dt) {
         }
     }
 
-    // 3. 暗転〜明転フェーズ：0.22s 完全暗転(lightIntensity = 0.03) → 明転時にメッセージ切替＆0.95s凝視の間
+    // 3. 暗転(0.62s) → 1フレーム鮮明点灯＆怪物別リビール音 → 1.15s 凝視の間
     if (sc.leftBehindFateTriggered) {
         sc.leftBehindPostTimer = (Number.isFinite(sc.leftBehindPostTimer) ? sc.leftBehindPostTimer : 0) + dt;
         if (sc.leftBehindBlackoutTimer > 0) {
             sc.leftBehindBlackoutTimer = Math.max(0, sc.leftBehindBlackoutTimer - dt);
             if (sc.leftBehindBlackoutTimer > 0) {
-                worldState.lightIntensity = 0.03;
+                worldState.lightIntensity = 0.02;
             } else {
-                worldState.hud.hintText = '……外で何かが起きました';
+                revealLeftBehindAmbush(sc);
             }
+        } else if (sc.leftBehindRevealLightTimer > 0) {
+            sc.leftBehindRevealLightTimer = Math.max(0, sc.leftBehindRevealLightTimer - dt);
+            // 点灯直後 0.28s 間は FLICKER 暗フレームでも確実に目の前の怪物を照らし出す（白飛びなし）
+            worldState.lightIntensity = Math.max(
+                worldState.lightIntensity,
+                PACING_CONFIG.AMBUSH_REVEAL_MIN_LIGHT
+            );
         }
     }
 }
@@ -411,21 +484,36 @@ export function updateLeftBehindAmbush(sc, dt) {
 
 /**
  * POST_CLOSE 中のエンティティ実効速度を算出する
- * - 乗り遅れ襲撃の追撃化け物は素早く背後へ迫る(>= 0.72/s)
- * - 通常接近中の STARE 型は早送り感のない自然な歩幅詰め(>= 0.42/s)
- * - BANG 型は迫力ある突進(>= 0.56/s)、人間は必死の駆け寄り(>= 0.46/s)
+ * - 乗り遅れ暗転中(leftBehindBlackoutTimer > 0)は同フロア全個体を 0 凍結し、2体目の割り込み発音を完全遮断
+ * - 乗り遅れ襲撃の追撃化け物は残り距離連動の動的追撃速度(0.08〜0.78/s)で 0.95s ちょうどに背後へ滑らか到達
+ * - 通常接近中の STARE 型は早送り感のない自然な歩幅詰め(>= 0.42/s)、BANG 型は >= 0.56/s、人間は >= 0.46/s
  * @param {object|null} sc
  * @param {object} ent
  * @param {number} baseSpeed
  * @returns {number}
  */
 export function getPostCloseEffectiveSpeed(sc, ent, baseSpeed) {
+    // 暗転中(0.62s)は漆黒の静寂と無音の溜めを守るため同フロア全個体の進行を凍結
+    if (sc && sc.leftBehindFateTriggered && sc.leftBehindBlackoutTimer > 0) {
+        return 0;
+    }
+
     if (worldState.state !== GAME_STATE.POST_CLOSE) {
         return baseSpeed;
     }
 
     if (isAmbushAttacker(sc, ent)) {
-        return Math.max(PACING_CONFIG.AMBUSH_CHASE_MIN_SPEED, baseSpeed * PACING_CONFIG.AMBUSH_CHASE_MULT);
+        const victim = sc.ambushVictim;
+        const victimKnockTime = (victim && Number.isFinite(victim.hitGlassTime))
+            ? victim.hitGlassTime
+            : (sc.ambushWaitTimer || 0);
+        const remainTime = Math.max(0.18, PACING_CONFIG.AMBUSH_MIN_HUMAN_KNOCK_SEC - victimKnockTime);
+        const remainDist = Math.max(0, ent.depth - PACING_CONFIG.AMBUSH_TRIGGER_DEPTH);
+        return clamp(
+            remainDist / remainTime,
+            PACING_CONFIG.AMBUSH_CHASE_MIN_SPEED,
+            PACING_CONFIG.AMBUSH_CHASE_MAX_SPEED
+        );
     }
 
     if (ent.depth < TIMING.POST_CLOSE_APPROACH_DEPTH) {
@@ -443,9 +531,9 @@ export function getPostCloseEffectiveSpeed(sc, ent, baseSpeed) {
 
 /**
  * POST_CLOSE の終了条件をハイブリッド判定する（GCゼロ・早送り感＆ぶつ切り発車＆無限待機を完全防止）
- * - 通常上限：TIMING.POST_CLOSE_HARD_MAX_SEC(2.65s) ／ 乗り遅れ襲撃階のみ 3.40s
+ * - 通常上限：TIMING.POST_CLOSE_HARD_MAX_SEC(2.65s) ／ 乗り遅れ襲撃階のみ 4.80s
  * - 乗り遅れ襲撃の追撃中(ambushActive)は暗転発火まで待機
- * - 乗り遅れ暗転発動後は 暗転(0.22s) ＋ 明転後の凍りつく凝視の間(0.95s) ＝ 1.17s を完遂
+ * - 乗り遅れ暗転発動後は 暗転(0.62s) ＋ 明転後の凍りつく凝視の間(1.15s) ＝ 1.77s を完遂
  * - 各到達個体は種別ごとの凝視余韻(STARE: 1.05s / BANG・人間: 0.92s)を満了するまで待機
  * @param {object|null} sc
  * @returns {boolean}
@@ -463,7 +551,7 @@ export function shouldFinishPostClose(sc) {
         return worldState.stateTimer >= worldState.postCloseDuration;
     }
 
-    // 乗り遅れ襲撃の背後追撃中または明転後0.95s凝視未了の間は発車しない
+    // 乗り遅れ襲撃の背後追撃中または明転後 1.15s 凝視未了の間は発車しない
     if (sc.ambushActive) {
         return false;
     }
