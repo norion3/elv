@@ -1,12 +1,14 @@
 /**
  * monster_real5.js
- * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 5)
+ * @version v23.0 (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 3)
  * @changes
- *   - [v22.0] 5体目のリアル怪物(realBreaker: 壁を破る異質な化け物)専用のハイブリッド描画・破壊エフェクト・ジャンプスケア演出モジュールを新規作成
- *   - [v22.0] import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v22.0] デフォルトで monster_real5_art.js の高精細焼き込み2ポーズ(chase / glass)を即時使用しつつ、GitHubルート直下に外部透過画像(asset_real_breaker_chase.webp / asset_real_breaker_glass.webp)が配置されていれば自動で切り替えるハイブリッド機構を実装（404・オフライン時も停止ゼロ）
- *   - [v22.0] !ent.hitGlass && ent.breachStarted 限定かつ render_scene.js の drawHallway() と完全同一の透視台形座標式による漆黒破壊口（横中ドア leftMid/rightMid 破口 ／ 上壁・天井 depth:0.62 大穴＆垂れ鉄筋）・飛散破片(12片)・粉塵煙の純粋算術・GCゼロ描画を実装（render_scene.js 無変更・激突ジッター時の壁穴震えバグゼロ）
- *   - [v22.0] 事前確保オフスクリーンCanvas(384x576px)での source-atop 環境光＆非常灯ティント馴染み合成（GCゼロ）、および専用ジャンプスケア演出 JUMPSCARE_STYLE.REAL_WALL_CRUSH（巨体両拳と顔のゼロ距離急接近＋放射状特大ヒビ＋監視カメラ砂嵐ノイズ＋0.95s無音カット暗転）を実装し、ENTITY_KIND.REAL_BREAKER とともに monsters.js へ自己登録
+ *   - [v23.0] 3本消灯後の暗い無人消灯階(empty_poltergeist)で横ドア破口・破片・粉塵が暗潰れするのを防ぐため、drawSideDoorBreachEffect() の dim へ暗所安全下限 0.26 を確保する補正を追加（モーション・本体描画・上壁破口・ジャンプスケア・外部画像制御は完全無変更）
+ *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 5)
+ *            - 5体目のリアル怪物(realBreaker: 壁を破る異質な化け物)専用のハイブリッド描画・破壊エフェクト・ジャンプスケア演出モジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - デフォルトで monster_real5_art.js の高精細焼き込み2ポーズ(chase / glass)を即時使用しつつ、GitHubルート直下に外部透過画像(asset_real_breaker_chase.webp / asset_real_breaker_glass.webp)が配置されていれば自動で切り替えるハイブリッド機構を実装（404・オフライン時も停止ゼロ）
+ *            - !ent.hitGlass && ent.breachStarted 限定かつ render_scene.js の drawHallway() と完全同一の透視台形座標式による漆黒破壊口（横中ドア leftMid/rightMid 破口 ／ 上壁・天井 depth:0.62 大穴＆垂れ鉄筋）・飛散破片(12片)・粉塵煙の純粋算術・GCゼロ描画を実装（render_scene.js 無変更・激突ジッター時の壁穴震えバグゼロ）
+ *            - 事前確保オフスクリーンCanvas(384x576px)での source-atop 環境光＆非常灯ティント馴染み合成（GCゼロ）、および専用ジャンプスケア演出 JUMPSCARE_STYLE.REAL_WALL_CRUSH（巨体両拳と顔のゼロ距離急接近＋放射状特大ヒビ＋監視カメラ砂嵐ノイズ＋0.95s無音カット暗転）を実装し、ENTITY_KIND.REAL_BREAKER とともに monsters.js へ自己登録
  *
  * 責務：5体目のリアル怪物(realBreaker)のハイブリッド画像管理・透視密着破壊口＆破片描画・環境光合成描画・専用ジャンプスケア演出の提供
  *       ※Tier 2モジュールとして Tier 1(constants / world_state)および同層下位(monsters / monster_real5_art)のみ参照（循環参照ゼロ）
@@ -386,7 +388,8 @@ function drawSideDoorBreachEffect(ctx, ent, w, h) {
 
     const isRed = (worldState.lightMode === LIGHT_MODE.RED_EMERGENCY);
     const li = sampleLampLightAtDepth(cfg.spawnDepth);
-    const dim = clamp(cfg.t1 * 1.35, 0.30, 1.0) * li;
+    // 3本消灯後の暗い無人階でも横ドア破口・破片・粉塵が暗潰れしないよう安全下限 0.26 を確保
+    const dim = clamp(clamp(cfg.t1 * 1.35, 0.30, 1.0) * li, 0.26, 1.0);
     const elapsed = Number.isFinite(ent.breachElapsed) ? Math.max(0, ent.breachElapsed) : 0;
 
     // ドア台形上の任意点(u: 0=手前..1=奥, v: 0=上..1=下)を返す純粋補間

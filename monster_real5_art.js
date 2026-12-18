@@ -1,11 +1,14 @@
 /**
  * monster_real5_art.js
- * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 4)
+ * @version v23.0 (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 2)
  * @changes
- *   - [v22.0] 5体目のリアル怪物(realBreaker: 壁を破る異質な化け物)専用の高精細オフスクリーン焼き込みアートモジュールを新規作成
- *   - [v22.0] import.meta.url クエリ自動伝播(_Q + Top-Level await import)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v22.0] 起動初回のみ 384x576px のオフスクリーンCanvasへ2ポーズ(chase: 異常に広い肩幅・肥大した筋骨と巨大な前腕＆拳・裂けた作業着の残骸・錆びた鉄筋片・コンクリート粉塵を纏って突進する追撃ポーズ / glass: 強化ガラスへ巨大な両拳を叩きつけ血走った極小瞳と食いしばり裂け口を窓いっぱいへ押し付ける激突ポーズ)を高精細焼き込みキャッシュ（合計VRAM 約1.76MB・描画時GCゼロ）
- *   - [v22.0] 足底 y=558 厳密接地・監視カメラ風低照度フィルムグレイン＆コンクリート粉塵焼き込み・ctx.shadowBlur完全不使用・try-finally保護を実装
+ *   - [v23.0] マッチョな体・大胸筋・破れた作業着・工具ベルト・太い腕＆巨大な拳・脚・錆鉄筋・コンクリート粉塵グレイン・アンカー(REAL5_ART_ANCHOR)は完全無変更のまま、drawBreakerHead(ctx, isGlassPose) のみを不気味さ極振りのホラー顔へ刷新
+ *   - [v23.0] 人間臭い強面要素（怒り眉・細い睨み目・歯食いしばり口・整った短髪）を完全撤廃し、「わずかに壊れた首傾き(chase: -0.10rad / glass: -0.14rad)・無眉の左右非対称な深い漆黒眼窩・血走った白濁見開き目＆焦点の合わない極小ズレ黒瞳(r=1.5)・下顎が外れて縦横に真っ黒く裂け開いた虚ろ大口＆細長く不揃いな灰黄色歯列・湿って額へまばらに張り付く乱れ黒髪束」へ変更
+ *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 4)
+ *            - 5体目のリアル怪物(realBreaker: 壁を破る異質な化け物)専用の高精細オフスクリーン焼き込みアートモジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Top-Level await import)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - 起動初回のみ 384x576px のオフスクリーンCanvasへ2ポーズ(chase: 異常に広い肩幅・肥大した筋骨と巨大な前腕＆拳・裂けた作業着の残骸・錆びた鉄筋片・コンクリート粉塵を纏って突進する追撃ポーズ / glass: 強化ガラスへ巨大な両拳を叩きつけ血走った極小瞳と食いしばり裂け口を窓いっぱいへ押し付ける激突ポーズ)を高精細焼き込みキャッシュ（合計VRAM 約1.76MB・描画時GCゼロ）
+ *            - 足底 y=558 厳密接地・監視カメラ風低照度フィルムグレイン＆コンクリート粉塵焼き込み・ctx.shadowBlur完全不使用・try-finally保護を実装
  *
  * 責務：5体目のリアル怪物(realBreaker)のデフォルト高精細テクスチャ（追撃ポーズ／ガラス激突ポーズ）の1回限り生成・キャッシュ提供
  */
@@ -548,8 +551,10 @@ function drawMassiveArmsAndFists(ctx, cx, isGlassPose) {
 }
 
 /**
- * 巨体の広肩の間に少し埋まるように前傾した頭部を描画する
- * - 落ち窪んだ漆黒眼窩の奥に血走った極小の瞳・食いしばり裂け口と不揃いな歯・粉塵と擦り傷
+ * 巨体の広肩の上でわずかに傾いだ、底知れず不気味な人外の頭部を描画する
+ * - 既存の太い首と調和する頭蓋サイズを維持しつつ、怒り眉・食いしばり口・整った短髪を完全撤廃
+ * - 無眉の左右非対称な深い漆黒眼窩・血走った白濁見開き目＆焦点の合わない極小ズレ黒瞳(r=1.5)
+ * - 下顎が外れて縦横に真っ黒く裂け開いた虚ろな大口＆細長く不揃いな灰黄色歯列・湿って張り付く濡れ黒髪束
  * @param {CanvasRenderingContext2D} ctx
  * @param {boolean} isGlassPose
  */
@@ -561,13 +566,14 @@ function drawBreakerHead(ctx, isGlassPose) {
         ? (REAL5_ART_HEIGHT * REAL5_ART_ANCHOR.glassHeadYRatio)
         : (REAL5_ART_HEIGHT * REAL5_ART_ANCHOR.chaseHeadYRatio);
     const headScale = isGlassPose ? 1.18 : 1.02;
+    const headTilt = isGlassPose ? -0.14 : -0.10;
 
     ctx.save();
     try {
         ctx.translate(hx, hy);
         ctx.scale(headScale, headScale);
 
-        // 1. 異様に太く筋張った首（広肩へ直結）
+        // 1. 既存の巨体と自然につながる太く筋張った首
         const neckGrad = ctx.createLinearGradient(-28, 18, 28, 62);
         neckGrad.addColorStop(0, '#5e6466');
         neckGrad.addColorStop(0.5, '#32373b');
@@ -591,22 +597,24 @@ function drawBreakerHead(ctx, isGlassPose) {
         ctx.lineTo(24, 58);
         ctx.stroke();
 
-        // 2. ゴツゴツと張った頬骨と重い下顎の顔輪郭
+        // 2. 壊れた人形のようにわずかに傾いた頭蓋（太い首と調和する幅 ±34・縦 -48〜+54 維持）
+        ctx.rotate(headTilt);
+
         ctx.beginPath();
         ctx.moveTo(0, -48);
-        ctx.bezierCurveTo(28, -48, 36, -24, 34, 4);
-        ctx.bezierCurveTo(34, 24, 28, 42, 16, 50);
-        ctx.bezierCurveTo(6, 55, -6, 55, -16, 50);
-        ctx.bezierCurveTo(-28, 42, -34, 24, -34, 4);
-        ctx.bezierCurveTo(-36, -24, -28, -48, 0, -48);
+        ctx.bezierCurveTo(28, -48, 35, -24, 34, 4);
+        ctx.bezierCurveTo(33, 24, 26, 42, 14, 51);
+        ctx.bezierCurveTo(5, 55, -5, 55, -14, 51);
+        ctx.bezierCurveTo(-26, 42, -33, 24, -34, 4);
+        ctx.bezierCurveTo(-35, -24, -28, -48, 0, -48);
         ctx.closePath();
 
-        // 粉塵に塗れた灰青白の死蝋肌グラデーション
-        const faceGrad = ctx.createRadialGradient(-9, -8, 6, 2, 6, 58);
-        faceGrad.addColorStop(0, '#adb4b2');
-        faceGrad.addColorStop(0.38, '#818888');
-        faceGrad.addColorStop(0.74, '#4b5054');
-        faceGrad.addColorStop(1, '#1a1d21');
+        // 血の気を完全に失った青白い死蝋肌ベース（#b6bcba → #767d7d → #16191d）
+        const faceGrad = ctx.createRadialGradient(-8, -8, 5, 2, 6, 58);
+        faceGrad.addColorStop(0, '#b6bcba');
+        faceGrad.addColorStop(0.38, '#767d7d');
+        faceGrad.addColorStop(0.74, '#3e4448');
+        faceGrad.addColorStop(1, '#16191d');
         ctx.fillStyle = faceGrad;
         ctx.fill();
 
@@ -614,186 +622,248 @@ function drawBreakerHead(ctx, isGlassPose) {
         try {
             ctx.clip();
 
-            // 額上部の深い眉骨影＋左頬の冷たいハイライト
-            const browShade = ctx.createLinearGradient(0, -50, 0, -10);
-            browShade.addColorStop(0, 'rgba(6, 7, 10, 0.88)');
-            browShade.addColorStop(0.55, 'rgba(12, 14, 18, 0.45)');
-            browShade.addColorStop(1, 'rgba(12, 14, 18, 0)');
+            // 額上部の重く沈んだ落ち影（無眉の異様さを引き立てる）
+            const browShade = ctx.createLinearGradient(0, -50, 0, -14);
+            browShade.addColorStop(0, 'rgba(5, 6, 9, 0.88)');
+            browShade.addColorStop(0.55, 'rgba(10, 12, 16, 0.42)');
+            browShade.addColorStop(1, 'rgba(10, 12, 16, 0)');
             ctx.fillStyle = browShade;
-            ctx.fillRect(-40, -50, 80, 42);
+            ctx.fillRect(-40, -50, 80, 38);
 
-            // 頬骨の張り出しと下側の落ち窪み
+            // 頬骨下〜こめかみの深い落ち窪み（やつれた死蝋の陰影）
             const drawHollow = (gx, gy, rx, ry, a) => {
                 const hg = ctx.createRadialGradient(gx, gy, 1, gx, gy, Math.max(rx, ry));
-                hg.addColorStop(0, `rgba(10, 12, 15, ${a})`);
-                hg.addColorStop(1, 'rgba(10, 12, 15, 0)');
+                hg.addColorStop(0, `rgba(8, 10, 13, ${a})`);
+                hg.addColorStop(1, 'rgba(8, 10, 13, 0)');
                 ctx.fillStyle = hg;
                 ctx.beginPath();
                 ctx.ellipse(gx, gy, rx, ry, 0, 0, Math.PI * 2);
                 ctx.fill();
             };
-            drawHollow(-26, 18, 12, 16, 0.56);
-            drawHollow(27, 18, 13, 18, 0.68);
+            drawHollow(-25, 16, 13, 18, 0.66);
+            drawHollow(26, 15, 14, 19, 0.74);
+            drawHollow(-28, -22, 9, 12, 0.44);
+            drawHollow(28, -22, 9, 12, 0.50);
 
-            // 眉間の深い縦ジワ（壁を突き破る狂気の力み）
-            ctx.strokeStyle = 'rgba(14, 15, 18, 0.85)';
-            ctx.lineWidth = 2.0;
-            ctx.beginPath();
-            ctx.moveTo(-4, -22);
-            ctx.lineTo(-3, -6);
-            ctx.moveTo(4, -22);
-            ctx.lineTo(3, -6);
-            ctx.stroke();
-
-            // 深く落ち窪んだ漆黒眼窩 ＋ 奥に宿る血走った極小の瞳
-            const drawDeepEye = (ex, ey, isLeft) => {
-                // 深く沈んだ漆黒眼窩
-                const eg = ctx.createRadialGradient(ex, ey, 2, ex, ey + 1, 14.5);
-                eg.addColorStop(0, 'rgba(4, 4, 6, 0.98)');
-                eg.addColorStop(0.58, 'rgba(12, 13, 16, 0.88)');
-                eg.addColorStop(1, 'rgba(12, 13, 16, 0)');
+            // 3. 無眉の左右非対称な深い漆黒眼窩 ＋ 血走った白濁見開き目＆焦点の合わない極小ズレ黒瞳
+            const drawUncannyEye = (ex, ey, socketRx, socketRy, scleraRx, scleraRy, socketTilt, pupilDx, pupilDy) => {
+                // 深く黒く抉れた眼窩の暗がりクマ
+                const eg = ctx.createRadialGradient(ex, ey, 2.5, ex, ey + 1, Math.max(socketRx, socketRy) * 1.15);
+                eg.addColorStop(0, 'rgba(3, 3, 5, 0.98)');
+                eg.addColorStop(0.58, 'rgba(10, 11, 14, 0.88)');
+                eg.addColorStop(1, 'rgba(10, 11, 14, 0)');
                 ctx.fillStyle = eg;
                 ctx.beginPath();
-                ctx.ellipse(ex, ey + 1, 13.5, 10.2, isLeft ? 0.14 : -0.14, 0, Math.PI * 2);
+                ctx.ellipse(ex, ey + 1, socketRx, socketRy, socketTilt, 0, Math.PI * 2);
                 ctx.fill();
 
-                // 眼窩の奥で暗赤に血走った細い白目スリット
-                ctx.fillStyle = '#9c585c';
+                // 血走って白く濁った見開き白目（中心 #d2d6d4 → 外縁の暗赤充血 #7c343a）
+                const scleraGrad = ctx.createRadialGradient(ex, ey, 1.5, ex, ey, Math.max(scleraRx, scleraRy));
+                scleraGrad.addColorStop(0, '#d2d6d4');
+                scleraGrad.addColorStop(0.62, '#b9bebc');
+                scleraGrad.addColorStop(0.86, '#7c343a');
+                scleraGrad.addColorStop(1, '#3e1217');
+                ctx.fillStyle = scleraGrad;
                 ctx.beginPath();
-                ctx.ellipse(ex, ey, 6.2, 2.8, isLeft ? 0.10 : -0.10, 0, Math.PI * 2);
+                ctx.ellipse(ex, ey, scleraRx, scleraRy, socketTilt * 0.5, 0, Math.PI * 2);
                 ctx.fill();
 
-                ctx.fillStyle = '#cfd4d2';
+                // 充血の極細血管線（目尻・目頭から瞳方向へ）
+                ctx.strokeStyle = 'rgba(116, 26, 32, 0.58)';
+                ctx.lineWidth = 0.75;
                 ctx.beginPath();
-                ctx.ellipse(ex, ey, 4.2, 2.2, 0, 0, Math.PI * 2);
+                ctx.moveTo(ex - scleraRx * 0.92, ey - 1.0);
+                ctx.lineTo(ex - scleraRx * 0.45, ey - 0.4);
+                ctx.moveTo(ex + scleraRx * 0.92, ey + 1.2);
+                ctx.lineTo(ex + scleraRx * 0.46, ey + 0.5);
+                ctx.stroke();
+
+                // 焦点が全く合っていない極小ピンホール黒瞳（r = 1.5）＋極薄キャッチライト
+                const px = ex + pupilDx;
+                const py = ey + pupilDy;
+                ctx.fillStyle = '#040406';
+                ctx.beginPath();
+                ctx.arc(px, py, 1.5, 0, Math.PI * 2);
                 ctx.fill();
 
-                // 焦点の鋭い極小黒瞳＋冷白キャッチライト
-                const px = ex + (isLeft ? 0.6 : -0.6);
-                ctx.fillStyle = '#050507';
+                ctx.fillStyle = 'rgba(232, 240, 242, 0.56)';
                 ctx.beginPath();
-                ctx.arc(px, ey, 1.8, 0, Math.PI * 2);
+                ctx.arc(px - 0.45, py - 0.45, 0.55, 0, Math.PI * 2);
                 ctx.fill();
 
-                ctx.fillStyle = 'rgba(235, 242, 244, 0.82)';
+                // 見開かれた眼窩の暗い縁取り（眉は一切描かず感情のない狂気を演出）
+                ctx.strokeStyle = 'rgba(6, 6, 9, 0.95)';
+                ctx.lineWidth = 1.8;
                 ctx.beginPath();
-                ctx.arc(px - 0.6, ey - 0.6, 0.75, 0, Math.PI * 2);
-                ctx.fill();
-
-                // 厳しく吊り上がった眉骨の濃い影
-                ctx.strokeStyle = 'rgba(6, 7, 9, 0.94)';
-                ctx.lineWidth = 2.6;
-                ctx.beginPath();
-                ctx.moveTo(ex - 11, ey - 6 + (isLeft ? -2 : 4));
-                ctx.lineTo(ex + 11, ey - 6 + (isLeft ? 4 : -2));
+                ctx.ellipse(ex, ey, scleraRx + 0.4, scleraRy + 0.4, socketTilt * 0.5, 0, Math.PI * 2);
                 ctx.stroke();
             };
 
-            drawDeepEye(-13.5, -7.5, true);
-            drawDeepEye(13.5, -7.5, false);
+            // 左眼窩：やや大きく下がり気味・左瞳はやや上ズレ
+            drawUncannyEye(-13.6, -6.2, 14.8, 12.2, 8.6, 6.5, -0.10, -1.2, -1.5);
+            // 右眼窩：やや細く吊り気味・右瞳はやや外寄りズレ
+            drawUncannyEye(13.8, -9.4, 13.2, 9.8, 7.5, 5.1, 0.12, 1.8, 0.7);
 
-            // 鼻筋の硬い影と暗い鼻孔
-            ctx.strokeStyle = 'rgba(188, 196, 194, 0.34)';
-            ctx.lineWidth = 2.6;
+            // 4. 細く冷たい鼻筋と深く暗い鼻孔
+            ctx.strokeStyle = 'rgba(186, 194, 192, 0.30)';
+            ctx.lineWidth = 2.0;
             ctx.beginPath();
-            ctx.moveTo(0, -8);
-            ctx.lineTo(0, 10);
+            ctx.moveTo(-0.4, -7);
+            ctx.lineTo(-0.2, 8.5);
             ctx.stroke();
 
-            ctx.fillStyle = '#08090c';
+            ctx.fillStyle = '#07080a';
             ctx.beginPath();
-            ctx.ellipse(-3.6, 12.2, 2.3, 1.5, -0.25, 0, Math.PI * 2);
-            ctx.ellipse(3.6, 12.2, 2.3, 1.5, 0.25, 0, Math.PI * 2);
+            ctx.ellipse(-3.2, 10.6, 2.1, 1.7, -0.25, 0, Math.PI * 2);
+            ctx.ellipse(3.4, 10.2, 2.0, 1.6, 0.25, 0, Math.PI * 2);
             ctx.fill();
 
-            // 食いしばって横に引き攣れ裂けた口＆不揃いな歯列
+            // 5. 下顎が外れかけたように縦横に真っ黒く裂け開いた虚ろな大口（食いしばりを完全撤廃）
             ctx.beginPath();
-            ctx.moveTo(-22, 25);
-            ctx.quadraticCurveTo(0, 19, 22, 25);
-            ctx.quadraticCurveTo(20, 39, 0, 41);
-            ctx.quadraticCurveTo(-20, 39, -22, 25);
+            ctx.moveTo(-23.5, 22.5);
+            ctx.quadraticCurveTo(-11, 17.0, 0, 18.8);
+            ctx.quadraticCurveTo(12, 16.4, 24.5, 21.5);
+            ctx.bezierCurveTo(24.0, 34.5, 16.0, 48.0, 2.0, 49.5);
+            ctx.bezierCurveTo(-13.5, 50.5, -23.5, 37.0, -23.5, 22.5);
             ctx.closePath();
 
-            ctx.fillStyle = '#180507';
+            // 底の知れない漆黒の口腔（#050103）
+            const mouthVoidGrad = ctx.createRadialGradient(0, 34, 4, 0, 33, 26);
+            mouthVoidGrad.addColorStop(0, '#020102');
+            mouthVoidGrad.addColorStop(0.68, '#050103');
+            mouthVoidGrad.addColorStop(1, '#26080d');
+            ctx.fillStyle = mouthVoidGrad;
             ctx.fill();
 
+            // 口腔の上下縁から不揃いに覗く細長い灰黄色の歯列
             ctx.save();
             try {
                 ctx.clip();
 
-                // 食いしばった上下の不揃いな歯列（やや黄ばみ・粉塵汚れ）
-                ctx.fillStyle = '#c8c6bc';
-                ctx.fillRect(-20, 22, 40, 8.5);
-                ctx.fillStyle = '#b4b2a8';
-                ctx.fillRect(-19, 32, 38, 8.0);
-
-                // 歯の間の濃い区切り線＆わずかに開いた噛み合わせの闇
-                ctx.strokeStyle = 'rgba(18, 7, 9, 0.90)';
-                ctx.lineWidth = 1.25;
-                ctx.beginPath();
-                for (let t = -4; t <= 4; t++) {
-                    const tx = t * 4.4;
-                    ctx.moveTo(tx, 21);
-                    ctx.lineTo(tx, 41);
+                // 上歯列（長さ・太さ・傾きがバラバラな7本）
+                const upperTeeth = [
+                    [-18.5, 19.5, 3.0, 6.2],
+                    [-12.8, 18.0, 3.3, 8.0],
+                    [ -6.8, 17.8, 2.8, 5.8],
+                    [ -1.4, 18.2, 3.4, 8.6],
+                    [  4.8, 17.8, 2.9, 6.4],
+                    [ 10.6, 17.6, 3.4, 7.8],
+                    [ 16.8, 19.2, 2.8, 5.6]
+                ];
+                for (let i = 0; i < upperTeeth.length; i++) {
+                    const t = upperTeeth[i];
+                    ctx.fillStyle = (i % 2 === 0) ? '#b8b4a4' : '#9c9888';
+                    ctx.beginPath();
+                    ctx.moveTo(t[0] - t[2] * 0.5, t[1]);
+                    ctx.lineTo(t[0] + t[2] * 0.5, t[1]);
+                    ctx.lineTo(t[0] + t[2] * 0.28, t[1] + t[3]);
+                    ctx.lineTo(t[0] - t[2] * 0.34, t[1] + t[3] * 0.92);
+                    ctx.closePath();
+                    ctx.fill();
                 }
-                ctx.moveTo(-22, 31.2);
-                ctx.lineTo(22, 31.2);
-                ctx.stroke();
+
+                // 下歯列（欠けやズレがある6本）
+                const lowerTeeth = [
+                    [-16.2, 46.8, 2.8, 6.0],
+                    [ -9.8, 48.2, 3.2, 7.8],
+                    [ -3.2, 49.0, 2.7, 5.6],
+                    [  3.6, 49.0, 3.3, 8.2],
+                    [ 10.2, 47.6, 2.8, 6.2],
+                    [ 16.4, 45.6, 2.7, 5.4]
+                ];
+                for (let i = 0; i < lowerTeeth.length; i++) {
+                    const t = lowerTeeth[i];
+                    ctx.fillStyle = (i % 2 === 0) ? '#a8a496' : '#8d8a7c';
+                    ctx.beginPath();
+                    ctx.moveTo(t[0] - t[2] * 0.5, t[1]);
+                    ctx.lineTo(t[0] + t[2] * 0.5, t[1]);
+                    ctx.lineTo(t[0] + t[2] * 0.30, t[1] - t[3]);
+                    ctx.lineTo(t[0] - t[2] * 0.32, t[1] - t[3] * 0.90);
+                    ctx.closePath();
+                    ctx.fill();
+                }
             } finally {
                 ctx.restore();
             }
 
-            // 口元の裂傷と暗赤の縁取り
-            ctx.strokeStyle = 'rgba(54, 10, 14, 0.90)';
-            ctx.lineWidth = 2.0;
+            // 口角から頬へ裂け走る暗い裂傷滲みと暗赤縁取り
+            ctx.strokeStyle = 'rgba(48, 8, 12, 0.92)';
+            ctx.lineWidth = 1.9;
+            ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(-25, 25.5);
-            ctx.quadraticCurveTo(0, 18.5, 25, 25.5);
-            ctx.moveTo(-22, 25);
-            ctx.quadraticCurveTo(0, 42, 22, 25);
+            ctx.moveTo(-28.0, 20.8);
+            ctx.lineTo(-23.5, 22.5);
+            ctx.moveTo(28.5, 19.6);
+            ctx.lineTo(24.5, 21.5);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(28, 6, 9, 0.92)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-23.5, 22.5);
+            ctx.quadraticCurveTo(-11, 17.0, 0, 18.8);
+            ctx.quadraticCurveTo(12, 16.4, 24.5, 21.5);
+            ctx.bezierCurveTo(24.0, 34.5, 16.0, 48.0, 2.0, 49.5);
+            ctx.bezierCurveTo(-13.5, 50.5, -23.5, 37.0, -23.5, 22.5);
             ctx.stroke();
 
             // 額と頬のコンクリート擦り傷
-            ctx.strokeStyle = 'rgba(64, 16, 18, 0.62)';
-            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = 'rgba(58, 14, 16, 0.56)';
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.moveTo(-18, -32);
-            ctx.lineTo(-10, -21);
-            ctx.moveTo(16, 4);
+            ctx.moveTo(-17, -30);
+            ctx.lineTo(-10, -20);
+            ctx.moveTo(16, 5);
             ctx.lineTo(24, 14);
             ctx.stroke();
 
             // 右側の濃い環境シェード
             const rShade = ctx.createLinearGradient(10, 0, 36, 0);
             rShade.addColorStop(0, 'rgba(6, 7, 9, 0)');
-            rShade.addColorStop(1, 'rgba(6, 7, 9, 0.68)');
+            rShade.addColorStop(1, 'rgba(6, 7, 9, 0.70)');
             ctx.fillStyle = rShade;
-            ctx.fillRect(10, -50, 28, 108);
+            ctx.fillRect(10, -50, 28, 110);
         } finally {
             ctx.restore();
         }
 
-        // 3. 粉塵を被って乱れた短い黒髪（頭頂〜こめかみ）
-        ctx.fillStyle = '#0c0d10';
+        // 6. 頭頂〜額・頬へ湿ってまばらに張り付く乱れ黒髪束（整った短髪を完全撤廃）
+        ctx.fillStyle = '#090a0d';
         ctx.beginPath();
-        ctx.moveTo(-34, -4);
-        ctx.bezierCurveTo(-36, -34, -22, -52, 0, -53);
-        ctx.bezierCurveTo(22, -52, 36, -34, 34, -4);
-        ctx.lineTo(29, -14);
-        ctx.lineTo(20, -28);
-        ctx.lineTo(8, -22);
-        ctx.lineTo(0, -32);
-        ctx.lineTo(-10, -20);
-        ctx.lineTo(-22, -28);
-        ctx.lineTo(-29, -14);
+        ctx.moveTo(-34, -8);
+        ctx.bezierCurveTo(-36, -34, -22, -52, 0, -52);
+        ctx.bezierCurveTo(22, -52, 36, -34, 34, -8);
+        ctx.lineTo(28, -22);
+        ctx.quadraticCurveTo(14, -36, 0, -35);
+        ctx.quadraticCurveTo(-16, -37, -28, -22);
         ctx.closePath();
         ctx.fill();
 
+        const wetHairStrands = [
+            [-28, -34, -35, -6,  -31, 28, 2.4, 0.90],
+            [-21, -44, -25, -24, -22, -10, 1.7, 0.84],
+            [-11, -47, -14, -31,  -8, -17, 1.3, 0.78],
+            [ -2, -48,   0, -32,   2, -16, 1.2, 0.76],
+            [  9, -47,  13, -30,  11, -18, 1.4, 0.80],
+            [ 21, -43,  27, -22,  25,  -4, 1.8, 0.86],
+            [ 28, -32,  35,  -4,  31,  30, 2.5, 0.92]
+        ];
+        ctx.lineCap = 'round';
+        for (let i = 0; i < wetHairStrands.length; i++) {
+            const hs = wetHairStrands[i];
+            ctx.strokeStyle = `rgba(9, 10, 13, ${hs[7]})`;
+            ctx.lineWidth = hs[6];
+            ctx.beginPath();
+            ctx.moveTo(hs[0], hs[1]);
+            ctx.quadraticCurveTo(hs[2], hs[3], hs[4], hs[5]);
+            ctx.stroke();
+        }
+
         // 髪と額に付着した灰白いコンクリート粉塵のハイライト
-        ctx.fillStyle = 'rgba(182, 188, 188, 0.24)';
+        ctx.fillStyle = 'rgba(182, 188, 188, 0.22)';
         ctx.beginPath();
-        ctx.ellipse(-10, -40, 12, 4.5, -0.2, 0, Math.PI * 2);
-        ctx.ellipse(12, -36, 9, 3.5, 0.2, 0, Math.PI * 2);
+        ctx.ellipse(-9, -41, 11, 4.0, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(12, -38, 8.5, 3.2, 0.2, 0, Math.PI * 2);
         ctx.fill();
     } finally {
         ctx.restore();

@@ -1,10 +1,14 @@
 /**
  * scenarios.js
- * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 7)
+ * @version v23.0 (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 4)
  * @changes
- *   - [v22.0] 既存14種の化け物を1体も削らず合計15人保証を維持するため、#18(ceiling_chase)から人間1人を移譲し、新規22階目 #21(breaker_event：4回1セットのバランス・シャッフルバッグ ['door','upperWall','safe','safe'] ＋袋境界3連続防止ガードにより偏りゼロの厳密 25%/25%/50% で壁・扉ぶち破りリアル怪物 REAL_BREAKER または静かな通常人間階を生成)を追加
- *   - [v22.0] 偏りのない4層アンチ偏りランダムエンジンを実装：全21テンプレートへ一意な安定 slotId を明示刻印し、①8大ハード隣接・端点制約(EMPTYを統合したSAFE系統・CHASE・MIMIC・SOLO_MONSTER・同一化け物 hasSharedMonsterKind・天井系・リアル系全般・quietDelay・赤非常灯の各2連続禁止＋48F安全開幕＋04F⇔02F重複禁止)、②全18通り充足の3ゾーン均等分散、③SafeStorage('elv_run_history_v22')クロスラン履歴による同階再発禁止・サプライズ枠ゾーン移動・最終階3パターン＆6編成モード連続禁止を120回探索＋最大40パス決定論的2-optスワップ修復で実現
- *   - [v22.0] REAL_BREAKER 用の破壊演出初期プロパティ(breachType / breachDepth / breachLane / breachPhase / breachTimer / breachElapsed / breachYRatio / breachStarted)および2体同時BANG連打整理用フラグ(multiBangExtraFired)をシナリオ・エンティティへ追加（全22停車階・15人保証・既存14種1周遭遇・全6編成モード・パーフェクト救助可否を厳密維持）
+ *   - [v23.0] 無人消灯階(empty_poltergeist)の毎回同じ展開を解消するため、SafeStorage('elv_run_history_v22') 履歴へ5回1セット・バランスシャッフルバッグ emptyBreakerBag(['door','upperWall','empty','empty','empty']：偏りゼロの横ドア破り20% / 上壁破り20% / 従来通り無人階60%・袋境界の3連続乱入防止ガード付き)を追加
+ *   - [v23.0] buildEmptyPoltergeistFloor() を追加し、乱入時も前半 0.00s〜2.62s を無人階と完全同一(FLICKER＋SEQUENTIAL_OUT＋leftFar 0.55s＋farKnock 1.55s)に揃えたうえで、playSubSilenceDrop 終了＋100ms 静寂後の delay: 2.72s に REAL_BREAKER が壁・扉をぶち破って出現(後半フェイント除去・note 更新)するよう実装
+ *   - [v23.0] 同ランで #21(breaker_event)にも REAL_BREAKER が出る場合は横ドア⇔上壁の別パターンへ自動ペアリングし、同破壊演出の同ラン重複0%・合計15人保証・既存14種1周遭遇・8大ハード隣接制約・3ゾーン均等分散を100%維持（その他の全ロジックは完全無変更）
+ *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 7)
+ *            - 既存14種の化け物を1体も削らず合計15人保証を維持するため、#18(ceiling_chase)から人間1人を移譲し、新規22階目 #21(breaker_event：4回1セットのバランス・シャッフルバッグ ['door','upperWall','safe','safe'] ＋袋境界3連続防止ガードにより偏りゼロの厳密 25%/25%/50% で壁・扉ぶち破りリアル怪物 REAL_BREAKER または静かな通常人間階を生成)を追加
+ *            - 偏りのない4層アンチ偏りランダムエンジンを実装：全21テンプレートへ一意な安定 slotId を明示刻印し、①8大ハード隣接・端点制約(EMPTYを統合したSAFE系統・CHASE・MIMIC・SOLO_MONSTER・同一化け物 hasSharedMonsterKind・天井系・リアル系全般・quietDelay・赤非常灯の各2連続禁止＋48F安全開幕＋04F⇔02F重複禁止)、②全18通り充足の3ゾーン均等分散、③SafeStorage('elv_run_history_v22')クロスラン履歴による同階再発禁止・サプライズ枠ゾーン移動・最終階3パターン＆6編成モード連続禁止を120回探索＋最大40パス決定論的2-optスワップ修復で実現
+ *            - REAL_BREAKER 用の破壊演出初期プロパティ(breachType / breachDepth / breachLane / breachPhase / breachTimer / breachElapsed / breachYRatio / breachStarted)および2体同時BANG連打整理用フラグ(multiBangExtraFired)をシナリオ・エンティティへ追加（全22停車階・15人保証・既存14種1周遭遇・全6編成モード・パーフェクト救助可否を厳密維持）
  *   - [v17.0] (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 3)
  *            - 通常単体人間階(#1)へ 30% 確率の無害空きドアフェイント(maybeRandomDoorFeint(0.30))を追加し、「ドアが動いた＝化け物・遅れ人間」の先読みを緩和
  *            - チェイス階(#3 人間＋crawler［横ドア派生時 crawler delay: 1.55］ / #9 看護師＋ghost［横ドア派生時 ghost delay: 1.50］)へ 50% 確率の横ドア出現バリエーションを追加し、早閉め素通り0%＆横並び衝突0%のまま展開の多様性を拡張
@@ -113,6 +117,9 @@ const REAL_MODE_WEIGHTS = Object.freeze([0.18, 0.18, 0.16, 0.16, 0.16, 0.16]);
 /** 新規22階目(#21)の4回1セット・バランスシャッフルバッグ原型（厳密 25%/25%/50%） */
 const BREAKER_BAG_TEMPLATE = Object.freeze(['door', 'upperWall', 'safe', 'safe']);
 
+/** 無人消灯階(#7: empty_poltergeist)の5回1セット・バランスシャッフルバッグ原型（厳密 20%/20%/60%） */
+const EMPTY_BREAKER_BAG_TEMPLATE = Object.freeze(['door', 'upperWall', 'empty', 'empty', 'empty']);
+
 /**
  * 配列からランダムに1要素を選ぶヘルパー
  * @template T
@@ -148,7 +155,10 @@ function shuffleCopy(arr) {
  *   prevSlotIndex: Record<string, number>,
  *   breakerBag: string[],
  *   lastBreakerGroup: string,
- *   breakerStreak: number
+ *   breakerStreak: number,
+ *   emptyBreakerBag: string[],
+ *   lastEmptyBreakerGroup: string,
+ *   emptyBreakerStreak: number
  * }}
  */
 function loadRunHistory() {
@@ -158,7 +168,10 @@ function loadRunHistory() {
         prevSlotIndex: Object.create(null),
         breakerBag: [],
         lastBreakerGroup: '',
-        breakerStreak: 0
+        breakerStreak: 0,
+        emptyBreakerBag: [],
+        lastEmptyBreakerGroup: '',
+        emptyBreakerStreak: 0
     };
 
     try {
@@ -197,6 +210,20 @@ function loadRunHistory() {
         if (Number.isInteger(parsed.breakerStreak) && parsed.breakerStreak >= 0 && parsed.breakerStreak <= 10) {
             fallback.breakerStreak = parsed.breakerStreak;
         }
+        if (Array.isArray(parsed.emptyBreakerBag)) {
+            for (let i = 0; i < parsed.emptyBreakerBag.length; i++) {
+                const item = parsed.emptyBreakerBag[i];
+                if (item === 'door' || item === 'upperWall' || item === 'empty') {
+                    fallback.emptyBreakerBag.push(item);
+                }
+            }
+        }
+        if (parsed.lastEmptyBreakerGroup === 'breaker' || parsed.lastEmptyBreakerGroup === 'empty') {
+            fallback.lastEmptyBreakerGroup = parsed.lastEmptyBreakerGroup;
+        }
+        if (Number.isInteger(parsed.emptyBreakerStreak) && parsed.emptyBreakerStreak >= 0 && parsed.emptyBreakerStreak <= 10) {
+            fallback.emptyBreakerStreak = parsed.emptyBreakerStreak;
+        }
     } catch (_) {
         // 破損JSONやストレージ制限時はデフォルト値で安全継続
     }
@@ -216,7 +243,10 @@ function saveRunHistory(history) {
             prevSlotIndex: history.prevSlotIndex,
             breakerBag: history.breakerBag,
             lastBreakerGroup: history.lastBreakerGroup,
-            breakerStreak: history.breakerStreak
+            breakerStreak: history.breakerStreak,
+            emptyBreakerBag: history.emptyBreakerBag,
+            lastEmptyBreakerGroup: history.lastEmptyBreakerGroup,
+            emptyBreakerStreak: history.emptyBreakerStreak
         }));
     } catch (_) {
         // 保存失敗時もゲーム進行へ影響ゼロ
@@ -258,6 +288,43 @@ function drawBreakerBagOutcome(history) {
     } else {
         history.lastBreakerGroup = curGroup;
         history.breakerStreak = 1;
+    }
+    return outcome;
+}
+
+/**
+ * 5回1セット・バランスシャッフルバッグから無人消灯階(#7: empty_poltergeist)の展開を取り出す
+ * - 厳密に 横ドア破り 20% / 上壁破り 20% / 従来通り無人階 60% を維持
+ * - 袋境界でも壁破り乱入(breaker)が3連続にならないよう先頭スワップで保護
+ * @param {object} history
+ * @returns {'door'|'upperWall'|'empty'}
+ */
+function drawEmptyBreakerBagOutcome(history) {
+    if (!Array.isArray(history.emptyBreakerBag) || history.emptyBreakerBag.length === 0) {
+        const fresh = shuffleCopy(EMPTY_BREAKER_BAG_TEMPLATE);
+        // 直前2ラン連続で乱入(breaker)だった場合、新バッグ先頭を 'empty' へスワップ
+        if (history.emptyBreakerStreak >= 2 && history.lastEmptyBreakerGroup === 'breaker') {
+            if (fresh[0] !== 'empty') {
+                for (let i = 1; i < fresh.length; i++) {
+                    if (fresh[i] === 'empty') {
+                        const tmp = fresh[0];
+                        fresh[0] = fresh[i];
+                        fresh[i] = tmp;
+                        break;
+                    }
+                }
+            }
+        }
+        history.emptyBreakerBag = fresh;
+    }
+
+    const outcome = history.emptyBreakerBag.shift() || 'empty';
+    const curGroup = (outcome === 'empty') ? 'empty' : 'breaker';
+    if (curGroup === history.lastEmptyBreakerGroup) {
+        history.emptyBreakerStreak = (history.emptyBreakerStreak || 0) + 1;
+    } else {
+        history.lastEmptyBreakerGroup = curGroup;
+        history.emptyBreakerStreak = 1;
     }
     return outcome;
 }
@@ -689,6 +756,81 @@ function buildRealPairAndTrioFloors(prevMode) {
 }
 
 /**
+ * 無人消灯階(#7: empty_poltergeist)を5回1セット・バランスバッグ結果から構築する
+ * - 常に人間0人（合計15人保証を厳密維持）
+ * - 前半 0.00s〜2.62s（FLICKER＋SEQUENTIAL_OUT＋leftFar 0.55s＋farKnock 1.55s）は全分岐で完全同一（メタ読み0%）
+ * - 'door'(20%) / 'upperWall'(20%)：playSubSilenceDrop 終了(2.62s)＋100ms 静寂後の delay: 2.72s に REAL_BREAKER が壁・扉をぶち破って出現
+ * - 'empty'(60%)：従来通りの誰もいないポルターガイスト階
+ * @param {'door'|'upperWall'|'empty'} outcome
+ * @returns {object}
+ */
+function buildEmptyPoltergeistFloor(outcome) {
+    if (outcome === 'door') {
+        const breachDoor = pickRandom(['leftMid', 'rightMid']);
+        return {
+            slotId: 'empty_poltergeist',
+            lightMode: LIGHT_MODE.FLICKER,
+            lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
+            note: '誰もいない階に潜んでいた壁を破る化け物',
+            spawns: [
+                {
+                    kind: ENTITY_KIND.REAL_BREAKER,
+                    source: breachDoor,
+                    delay: 2.72,
+                    speed: 0.26,
+                    breachType: 'door',
+                    breachDepth: 0.64
+                }
+            ],
+            doorFeints: [
+                { door: 'leftFar', startTime: 0.55, holdSec: 0.35, peakOpen: 0.65, slam: true }
+            ],
+            farKnock: { time: 1.55, door: 'rightFar' }
+        };
+    }
+
+    if (outcome === 'upperWall') {
+        const upperLane = pickRandom([-0.08, 0.08]);
+        return {
+            slotId: 'empty_poltergeist',
+            lightMode: LIGHT_MODE.FLICKER,
+            lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
+            note: '誰もいない階に潜んでいた壁を破る化け物',
+            spawns: [
+                {
+                    kind: ENTITY_KIND.REAL_BREAKER,
+                    source: 'far',
+                    delay: 2.72,
+                    speed: 0.26,
+                    lane: upperLane,
+                    breachType: 'upperWall',
+                    breachDepth: 0.62
+                }
+            ],
+            doorFeints: [
+                { door: 'leftFar', startTime: 0.55, holdSec: 0.35, peakOpen: 0.65, slam: true }
+            ],
+            farKnock: { time: 1.55, door: 'rightFar' }
+        };
+    }
+
+    // 'empty'(60%)：従来通りの誰もいないフェイク階
+    return {
+        slotId: 'empty_poltergeist',
+        lightMode: LIGHT_MODE.FLICKER,
+        lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
+        note: '誰もいない階',
+        spawns: [],
+        doorFeints: [
+            { door: 'leftFar', startTime: 0.55, holdSec: 0.35, peakOpen: 0.65, slam: true },
+            { door: 'rightMid', startTime: 2.18, holdSec: 0.40, peakOpen: 0.72, slam: true },
+            { door: 'leftNear', startTime: 3.05, holdSec: 0.32, peakOpen: 0.58, slam: true }
+        ],
+        farKnock: { time: 1.55, door: 'rightFar' }
+    };
+}
+
+/**
  * 新規22階目(#21: breaker_event)をバランスシャッフルバッグの結果から構築する
  * - 常に人間1人（合計15人保証を厳密維持）
  * - 'door'(25%)：横の中ドア(leftMid/rightMid)粉砕突破＋REAL_BREAKER 猛追
@@ -984,7 +1126,7 @@ function scoreUnifiedPool(arr, finalMeta, prevSlotIndex) {
         if (a.isRedEmergency && b.isRedEmergency) score += 100;
     }
 
-    // 3. 3ゾーン均等分散（序盤7・中盤7・終盤7：全18通りで100%余裕充足する数理バンド）
+    // 3. 3ゾーン均等分散（序盤7・中盤7・終盤7：全36通りで100%余裕充足する数理バンド）
     for (let z = 0; z < 3; z++) {
         const startIdx = z * 7;
         const endIdx = Math.min(n, startIdx + 7);
@@ -1153,9 +1295,9 @@ function buildSafeDoorFeints(rawFeints, spawns) {
 
 /**
  * 1プレイ分の停車フロアシナリオ群（50階→1階・全22停車階）を生成する
- * - どの編成モード・シャッフル・最終階パターン・新規22階目分岐結果でも必ず合計15人の人間が出現する構成
+ * - どの編成モード・シャッフル・最終階パターン・新規22階目分岐・無人消灯階乱入結果でも必ず合計15人の人間が出現する構成
  *   48F〜04F 統一4層アンチ偏りシャッフル21階：14人 ／ 最終階02F（3パターン連続禁止）：1人
- * - 既存14種の化け物が1周で漏れなく登場 ＋ 新規22階目(#21)で50%（横ドア破り25% / 上壁破り25%）の確率で5体目リアル怪物 REAL_BREAKER が登場
+ * - 既存14種の化け物が1周で漏れなく登場 ＋ 新規22階目(#21: 50%)および無人消灯階(#7: 40%)で5体目リアル怪物 REAL_BREAKER が登場（同ラン重複時は横ドア⇔上壁自動ペアリング）
  * - 8大ハード隣接制約＋3ゾーン均等分散＋クロスラン履歴回避＋バランスシャッフルバッグにより、偏り・類似連続・毎回同階再発を徹底根絶
  * @returns {Array<object>}
  */
@@ -1174,6 +1316,18 @@ export function generateRunScenarios() {
     // 3. 新規22階目(#21: breaker_event)を4回1セット・バランスバッグから構築（常に人間1人）
     const breakerOutcome = drawBreakerBagOutcome(history);
     const breakerEventFloor = buildBreakerEventFloor(breakerOutcome);
+
+    // 4. 無人消灯階(#7: empty_poltergeist)を5回1セット・バランスバッグから構築（常に人間0人）
+    //    同ランで #21 にも REAL_BREAKER が出る場合は横ドア⇔上壁の別パターンへ自動ペアリング
+    const rawEmptyOutcome = drawEmptyBreakerBagOutcome(history);
+    const resolvedEmptyOutcome = (
+        rawEmptyOutcome !== 'empty' &&
+        breakerOutcome !== 'safe' &&
+        rawEmptyOutcome === breakerOutcome
+    )
+        ? (breakerOutcome === 'door' ? 'upperWall' : 'door')
+        : rawEmptyOutcome;
+    const emptyPoltergeistFloor = buildEmptyPoltergeistFloor(resolvedEmptyOutcome);
 
     // 各階のランダムドア・チェイス横ドア派生準備
     const delayDoor1 = pickRandom(['leftFar', 'rightFar']);
@@ -1257,20 +1411,8 @@ export function generateRunScenarios() {
         },
         // 6: リアル男女ペア＆3人連続ラッシュ枠 #1
         realFloors[0],
-        // 7: 誰もいないフェイク階（ポルターガイスト開閉＋順次消灯＋静寂の合間の遠方ノック）
-        {
-            slotId: 'empty_poltergeist',
-            lightMode: LIGHT_MODE.FLICKER,
-            lampPattern: LAMP_PATTERN.SEQUENTIAL_OUT,
-            note: '誰もいない階',
-            spawns: [],
-            doorFeints: [
-                { door: 'leftFar', startTime: 0.55, holdSec: 0.35, peakOpen: 0.65, slam: true },
-                { door: 'rightMid', startTime: 2.18, holdSec: 0.40, peakOpen: 0.72, slam: true },
-                { door: 'leftNear', startTime: 3.05, holdSec: 0.32, peakOpen: 0.58, slam: true }
-            ],
-            farKnock: { time: 1.55, door: 'rightFar' }
-        },
+        // 7: 無人消灯階（5回1セット・バランスバッグで 横ドア破り20% / 上壁破り20% / 従来無人階60%）
+        emptyPoltergeistFloor,
         // 8: リアル男女ペア＆3人連続ラッシュ枠 #2
         realFloors[1],
         // 9: 看護師＋背後から赤い服の化け物（50%で横ドア飛び出し派生＋安全な照明＆電灯バリエーション＋確率フェイント）

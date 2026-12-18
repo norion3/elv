@@ -1,9 +1,11 @@
 /**
  * main.js
- * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 9)
+ * @version v23.0 (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 5)
  * @changes
- *   - [v22.0] キャッシュバスター統一バージョン APP_VER を '22' へ更新し、新規2モジュール含む全28モジュールへ自動伝播
- *   - [v22.0] Promise.all 並列ロードへ5体目のリアル壁破り怪物モジュール(./monster_real5.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v23.0] キャッシュバスター統一バージョン APP_VER を '23' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 9)
+ *            - キャッシュバスター統一バージョン APP_VER を '22' へ更新し、新規2モジュール含む全28モジュールへ自動伝播
+ *            - Promise.all 並列ロードへ5体目のリアル壁破り怪物モジュール(./monster_real5.js)を追加し、bootApp() 実行前の自己登録・高精細アート生成・先読み開始を保証（起動シーケンス・メインループ本体は無変更）
  *   - [v21.0] (Full-Screen Ambush Blackout & Reveal Flash - Phase 4)
  *            - キャッシュバスター統一バージョン APP_VER を '21' へ更新し、全26モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 6)
@@ -64,7 +66,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '22';
+export const APP_VER = '23';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';
