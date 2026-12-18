@@ -1,8 +1,11 @@
 /**
  * constants.js
- * @version v24.0 (RealBreaker Rush Speed & Phase-Synced Motion - Phase 1)
+ * @version v25.0 (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 1)
  * @changes
- *   - [v24.0] キャッシュバージョン MODULE_VER を '24' へ更新
+ *   - [v25.0] キャッシュバージョン MODULE_VER を '25' へ更新
+ *   - [v25.0] 既存14種＋#21を削らず消灯階2パターン（何も起きない階／上壁・脇ドア飛び出し階）を両方必須収録するため、GAME_CONFIG.FLOOR_NUMBERS を全22停車階 → 全23停車階(48F〜2F・途中階すべて2〜3階差・1階差ゼロ)へ拡張（案B採用により LAMP_PATTERN は現行 SEQUENTIAL_OUT を維持・無変更）
+ *   - [v24.0] (RealBreaker Rush Speed & Phase-Synced Motion - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '24' へ更新
  *   - [v23.0] (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '23' へ更新
  *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 1)
@@ -77,7 +80,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '24';
+export const MODULE_VER = '25';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
@@ -126,8 +129,8 @@ export const GAME_CONFIG = Object.freeze({
     GOAL_FLOOR: 1,
     TOTAL_HUMANS: 15,
     FLOOR_NUMBERS: Object.freeze([
-        48, 46, 44, 42, 40, 37, 35, 33, 31, 28,
-        26, 24, 22, 20, 17, 15, 13, 11, 8, 6, 4, 2
+        48, 46, 44, 42, 40, 37, 35, 33, 31, 29,
+        27, 25, 23, 21, 18, 16, 14, 12, 10, 8, 6, 4, 2
     ])
 });
 

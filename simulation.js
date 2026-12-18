@@ -1,10 +1,12 @@
 /**
  * simulation.js
- * @version v24.0 (RealBreaker Rush Speed & Phase-Synced Motion - Phase 4)
+ * @version v25.0 (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 3)
  * @changes
- *   - [v24.0] 壁破り怪物(REAL_BREAKER)の猛突進リバランスとして、BREAKER_DOOR_STUN_SEC を 0.32 → 0.14、BREAKER_UPPER_FALL_SEC を 0.36 → 0.30 へ短縮
- *   - [v24.0] REAL_BREAKER の横ドア合流係数を 3.2 → 5.5 へ引き上げ、ドア粉砕直後に廊下中央寄りへ勢いよく飛び出す軌道へ補正
- *   - [v24.0] REAL_BREAKER の phaseRate を 8.5 → 11.6（足音と100%位相同期）、stepRate を 6.2 → 9.2（3.68歩/秒の重量級連続足音）へ更新（その他すべての進行・判定・音響ロジックは完全無変更）
+ *   - [v25.0] 案B採用により照明・電灯制御は現行 SEQUENTIAL_OUT のまま完全無変更とし、全23停車階化(FLOOR_NUMBERS拡張)に伴い移動中鉄索軋み音 shouldPlayCableGroanThisMove の発火条件を floorDiff >= 3 → floorDiff >= 2 へ同期（2階差移動 0.84s でも到着ベル 80ms 前に軋み音完了・節目 idx 5/9/14/18 の4回鳴動を完全維持／その他すべての進行・判定・音響ロジックは完全無変更）
+ *   - [v24.0] (RealBreaker Rush Speed & Phase-Synced Motion - Phase 4)
+ *            - 壁破り怪物(REAL_BREAKER)の猛突進リバランスとして、BREAKER_DOOR_STUN_SEC を 0.32 → 0.14、BREAKER_UPPER_FALL_SEC を 0.36 → 0.30 へ短縮
+ *            - REAL_BREAKER の横ドア合流係数を 3.2 → 5.5 へ引き上げ、ドア粉砕直後に廊下中央寄りへ勢いよく飛び出す軌道へ補正
+ *            - REAL_BREAKER の phaseRate を 8.5 → 11.6（足音と100%位相同期）、stepRate を 6.2 → 9.2（3.68歩/秒の重量級連続足音）へ更新（その他すべての進行・判定・音響ロジックは完全無変更）
  *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 8)
  *            - 5体目のリアル怪物(ENTITY_KIND.REAL_BREAKER)専用の出現分岐を SIDE_DOOR_CONFIG 分岐より前に配置して横ドア軋み音の誤爆を完全防止し、横ドア瞬間全開・audioExtra.playWallBreach() 発火・生々しい建物振動シェイク(time:0.26 / mag:7.5)を実装
  *            - REAL_BREAKER の破壊出現ステートマシン(breaching：横ドア粉砕 0.32s 踏み込み / 上壁ぶち破り 0.36s 重力落下→着地 audioExtra.playDropThud → chase 猛追)、重い巨体歩幅(stepRate: 6.2)、isBreathCloseKind() 連携、hitGlass 時強制着地＆強シェイク(14)、および専用ジャンプスケア JUMPSCARE_STYLE.REAL_WALL_CRUSH(0.95s 無音カット同期・shakeMagnitude: 16)を追加
@@ -136,7 +138,7 @@ const BREAKER_UPPER_FALL_SEC = 0.30;
 /** 蛍光灯環境ハムの前回送信レベル（不要なAudioParam連続スケジュール防止用） */
 let lastSentLampHumLevel = -1;
 
-/** 移動中の鉄索軋み音（floorDiff >= 3 の節目階のみ1回発火）管理フラグ */
+/** 移動中の鉄索軋み音（floorDiff >= 2 の節目階のみ1回発火）管理フラグ */
 let shouldPlayCableGroanThisMove = false;
 let cableGroanPlayedThisMove = false;
 
@@ -353,11 +355,11 @@ function beginMovingToNextFloor() {
         : GAME_CONFIG.GOAL_FLOOR;
     worldState.targetFloor = targetFloor;
 
-    // 3階差移動(総所要 1.12s)の中盤〜終盤節目(4回)のみ移動中ワイヤー軋みを予約（到着ベル前に完全終了）
+    // 2〜3階差移動(総所要 0.84s〜1.12s)の中盤〜終盤節目(4回)のみ移動中ワイヤー軋みを予約（到着ベル前に完全終了）
     const floorDiff = worldState.currentDisplayFloor - targetFloor;
     const idx = worldState.scenarioIdx;
     shouldPlayCableGroanThisMove =
-        (floorDiff >= 3) &&
+        (floorDiff >= 2) &&
         (idx === 5 || idx === 9 || idx === 14 || idx === 18);
     cableGroanPlayedThisMove = false;
 
@@ -1292,7 +1294,7 @@ export function stepSimulation(dtSec = TIMING.FIXED_DT_SEC) {
         worldState.stateTimer += dt;
         worldState.movingElapsed += dt;
 
-        // 3階差節目移動時のみ 0.14s 時点で鉄索軋み音を1回発火（持続 0.62s → 0.76s で到着ベル前に完了）
+        // 2〜3階差節目移動時のみ 0.14s 時点で鉄索軋み音を1回発火（持続 0.62s → 0.76s で到着ベル前に完了）
         if (
             shouldPlayCableGroanThisMove &&
             !cableGroanPlayedThisMove &&

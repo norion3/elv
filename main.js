@@ -1,8 +1,10 @@
 /**
  * main.js
- * @version v24.0 (RealBreaker Rush Speed & Phase-Synced Motion - Phase 5)
+ * @version v25.0 (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 4)
  * @changes
- *   - [v24.0] キャッシュバスター統一バージョン APP_VER を '24' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v25.0] キャッシュバスター統一バージョン APP_VER を '25' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v24.0] (RealBreaker Rush Speed & Phase-Synced Motion - Phase 5)
+ *            - キャッシュバスター統一バージョン APP_VER を '24' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v23.0] (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 5)
  *            - キャッシュバスター統一バージョン APP_VER を '23' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 9)
@@ -68,7 +70,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '24';
+export const APP_VER = '25';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';
