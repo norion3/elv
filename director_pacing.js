@@ -1,10 +1,13 @@
 /**
  * director_pacing.js
- * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 3)
+ * @version v21.0 (Full-Screen Ambush Blackout & Reveal Flash - Phase 2)
  * @changes
- *   - [v20.0] 暗転中・無音のタメ区間・固有予兆音ミュート区間の判定ヘルパー isAmbushBlackout(sc) / isAmbushSilenceHold(sc) / isAmbushCueMuted(sc) を実装し、directorPacing へ公開（0.25s 予兆音停止 ＋ 0.70s〜0.95s 完全無音のタメ ＋ 0.62s 暗転凍結の2段階静寂ガード基盤）
- *   - [v20.0] 追撃化け物が中央の金属ドア支柱(0.409w〜0.591w)裏へ隠れる幾何問題を解消するため、追撃誘導レーンおよび未出現時初期レーンを人間の肩越しにくっきり覗く sideSign * 0.42(AMBUSH_CHASE_ABS_LANE) へ補正
- *   - [v20.0] 複数人間階でも他窓人間のノックが主役の無音のタメ(0.70s〜0.95s)へ割り込まないよう、shouldSuppressHumanSecondKnock() で isAmbushSilenceHold(sc) との同期抑止を追加（その他の進行・暗転・点灯・終了判定ロジックは完全無変更）
+ *   - [v21.0] PACING_CONFIG.AMBUSH_BLACKOUT_SEC を 0.62 → 0.72 へ延長し、暗闇襲撃音終了(0.455s)から再点灯までの完全漆黒・完全無音の溜めを 165ms → 265ms へ強化
+ *   - [v21.0] executeLeftBehindAmbushStrike() の暗転突入時に worldState.hud.hintText = '……' へ切り替え、明転時('……外で何かが起きました')との対比を明確化（安全階・通常防御階・追撃＆凝視ロジックは完全無変更）
+ *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 3)
+ *            - 暗転中・無音のタメ区間・固有予兆音ミュート区間の判定ヘルパー isAmbushBlackout(sc) / isAmbushSilenceHold(sc) / isAmbushCueMuted(sc) を実装し、directorPacing へ公開（0.25s 予兆音停止 ＋ 0.70s〜0.95s 完全無音のタメ ＋ 暗転凍結の2段階静寂ガード基盤）
+ *            - 追撃化け物が中央の金属ドア支柱(0.409w〜0.591w)裏へ隠れる幾何問題を解消するため、追撃誘導レーンおよび未出現時初期レーンを人間の肩越しにくっきり覗く sideSign * 0.42(AMBUSH_CHASE_ABS_LANE) へ補正
+ *            - 複数人間階でも他窓人間のノックが主役の無音のタメ(0.70s〜0.95s)へ割り込まないよう、shouldSuppressHumanSecondKnock() で isAmbushSilenceHold(sc) との同期抑止を追加（その他の進行・暗転・点灯・終了判定ロジックは完全無変更）
  *   - [v19.0] (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 3)
  *            - audio_horror.js の高優先クールダウン干渉を完全に排除するため、暗転音＆点灯リビール音の参照先を新規モジュール audio_ambush.js(audioAmbush) へ切替
  *            - 人間が窓を必死に叩く時間を 0.38s → 0.95s へ延長し、shouldSuppressHumanSecondKnock() を hitGlassTime >= 0.70s 基準へ変更することで、化け物の初期距離に依らず「2連ノック×2回(計4打) → 250ms の無音のタメ → 3回目暴発ゼロ」を厳密保証
@@ -78,7 +81,7 @@ export const PACING_CONFIG = Object.freeze({
     AMBUSH_TRIGGER_DEPTH: 0.24,
     AMBUSH_MIN_HUMAN_KNOCK_SEC: 0.95,
     AMBUSH_MAX_WAIT_SEC: 1.15,
-    AMBUSH_BLACKOUT_SEC: 0.62,
+    AMBUSH_BLACKOUT_SEC: 0.72,
     AMBUSH_REVEAL_LIGHT_HOLD_SEC: 0.28,
     AMBUSH_REVEAL_MIN_LIGHT: 0.72,
     AMBUSH_POST_HOLD_SEC: 1.15,
@@ -184,7 +187,7 @@ export function isAmbushAttacker(sc, ent) {
 }
 
 /**
- * 現在、乗り遅れ襲撃の 0.62s 完全暗転中かどうかを返す
+ * 現在、乗り遅れ襲撃の 0.72s 完全暗転中かどうかを返す
  * @param {object|null} sc
  * @returns {boolean}
  */
@@ -332,7 +335,7 @@ export function clampAmbushAttackerDepth(sc, ent) {
 }
 
 /**
- * 暗転突入瞬間(0.95s)の処理：0.62s 完全暗転開始＋停電＆暗闇襲撃音＋人間消滅＋同じ窓の目の前への怪物配置
+ * 暗転突入瞬間(0.95s)の処理：0.72s 完全暗転開始＋停電＆暗闇襲撃音＋人間消滅＋同じ窓の目の前への怪物配置
  * ※ヒビ・シェイク・怪物別点灯リビール音は暗転明け(revealLeftBehindAmbush)まで保留し、ヒビ先浮きを完全根絶
  * @param {object} sc
  */
@@ -354,10 +357,11 @@ function executeLeftBehindAmbushStrike(sc) {
     sc.ambushRevealSide = side;
     sc.ambushRevealLane = targetLane;
 
-    // 突入フレームから即座に完全暗転を適用
+    // 突入フレームから即座に完全暗転を適用し、下部テキストも途絶えさせる
     worldState.lightIntensity = 0.02;
+    worldState.hud.hintText = '……';
 
-    // クールダウン干渉ゼロの停電スパーク(0.00s)＋暗闇襲撃音(+0.07s〜0.455s)を発火（以降 165ms 漆黒無音）
+    // クールダウン干渉ゼロの停電スパーク(0.00s)＋暗闇襲撃音(+0.07s〜0.455s)を発火（以降 265ms 漆黒無音）
     audioAmbush.playAmbushBlackoutAndFate(calcPanFromLane(targetLane), 0);
 
     // 外に取り残されていた出現済み人間を全員暗闇へ消す
@@ -399,7 +403,7 @@ function executeLeftBehindAmbushStrike(sc) {
 }
 
 /**
- * 0.62s 暗転明けの再点灯瞬間(1.57s)の処理：
+ * 0.72s 暗転明けの再点灯瞬間(1.67s)の処理：
  * - 1フレームでパッと鮮明に点灯(0.28s間 lightIntensity >= 0.72 保証で FLICKER 暗失敗ゼロ)
  * - BANG 型のみこの点灯瞬間に初めてヒビ＆強シェイクを炸裂
  * - 全14種 怪物ごとの専用点灯リビール効果音 audioAmbush.playAmbushReveal() を発火
@@ -483,7 +487,7 @@ export function updateLeftBehindAmbush(sc, dt) {
         }
     }
 
-    // 2. 背後追撃フェーズ：人間が 0.95s 叩き切り、かつ化け物が背後へ迫った瞬間に 0.62s 暗転発火
+    // 2. 背後追撃フェーズ：人間が 0.95s 叩き切り、かつ化け物が背後へ迫った瞬間に 0.72s 暗転発火
     if (sc.ambushActive && !sc.leftBehindFateTriggered) {
         sc.ambushWaitTimer = (Number.isFinite(sc.ambushWaitTimer) ? sc.ambushWaitTimer : 0) + dt;
         const attacker = sc.ambushAttacker;
@@ -511,7 +515,7 @@ export function updateLeftBehindAmbush(sc, dt) {
         }
     }
 
-    // 3. 暗転(0.62s) → 1フレーム鮮明点灯＆怪物別リビール音 → 1.15s 凝視の間
+    // 3. 暗転(0.72s) → 1フレーム鮮明点灯＆怪物別リビール音 → 1.15s 凝視の間
     if (sc.leftBehindFateTriggered) {
         sc.leftBehindPostTimer = (Number.isFinite(sc.leftBehindPostTimer) ? sc.leftBehindPostTimer : 0) + dt;
         if (sc.leftBehindBlackoutTimer > 0) {
@@ -549,7 +553,7 @@ export function updateLeftBehindAmbush(sc, dt) {
  * @returns {number}
  */
 export function getPostCloseEffectiveSpeed(sc, ent, baseSpeed) {
-    // 暗転中(0.62s)は漆黒の静寂と無音の溜めを守るため同フロア全個体の進行を凍結
+    // 暗転中(0.72s)は漆黒の静寂と無音の溜めを守るため同フロア全個体の進行を凍結
     if (isAmbushBlackout(sc)) {
         return 0;
     }
@@ -586,7 +590,7 @@ export function getPostCloseEffectiveSpeed(sc, ent, baseSpeed) {
  * POST_CLOSE の終了条件をハイブリッド判定する（GCゼロ・早送り感＆ぶつ切り発車＆無限待機を完全防止）
  * - 通常上限：TIMING.POST_CLOSE_HARD_MAX_SEC(2.65s) ／ 乗り遅れ襲撃階のみ 4.80s
  * - 乗り遅れ襲撃の追撃中(ambushActive)は暗転発火まで待機
- * - 乗り遅れ暗転発動後は 暗転(0.62s) ＋ 明転後の凍りつく凝視の間(1.15s) ＝ 1.77s を完遂
+ * - 乗り遅れ暗転発動後は 暗転(0.72s) ＋ 明転後の凍りつく凝視の間(1.15s) ＝ 1.87s を完遂
  * - 各到達個体は種別ごとの凝視余韻(STARE: 1.05s / BANG・人間: 0.92s)を満了するまで待機
  * @param {object|null} sc
  * @returns {boolean}

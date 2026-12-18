@@ -1,8 +1,10 @@
 /**
  * constants.js
- * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 1)
+ * @version v21.0 (Full-Screen Ambush Blackout & Reveal Flash - Phase 1)
  * @changes
- *   - [v20.0] キャッシュバージョン MODULE_VER を '20' へ更新
+ *   - [v21.0] キャッシュバージョン MODULE_VER を '21' へ更新
+ *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '20' へ更新
  *   - [v19.0] (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '19' へ更新
  *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 1)
@@ -67,7 +69,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '20';
+export const MODULE_VER = '21';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;

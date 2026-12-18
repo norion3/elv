@@ -1,8 +1,11 @@
 /**
  * render_scene.js
- * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 5)
+ * @version v21.0 (Full-Screen Ambush Blackout & Reveal Flash - Phase 3)
  * @changes
- *   - [v20.0] drawSingleDoorWithGlass() にて停車中(MOVING / CLEAR 以外)かつ worldState.lightIntensity <= 0.05 の完全暗転中のみ glassImpactPool の描画透明度へ 0.10 倍(ctx.globalAlpha = 0.10・try-finally で確実復元・GCゼロ)を適用し、動画(00:12 / 00:19)で確認された暗転中の白い曇り円浮きを完全解消（明転時は即座に 1.00 へ自然復帰・その他の描画は完全無変更）
+ *   - [v21.0] renderScene() の drawElevatorDoorsAndFrame() 直後(drawVignette() の手前)へ、停車中の乗り遅れ暗転中(sc.leftBehindFateTriggered && sc.leftBehindBlackoutTimer > 0)に金属扉・ガラス反射・網入り格子・外側枠ごと全画面を完全漆黒化する停電ブラックアウト(rgba(1,2,3,0.97))を追加
+ *   - [v21.0] 暗転明けの再点灯直後 0.07s 間(sc.leftBehindRevealLightTimer > 0.21)のみ蛍光灯復帰フラッシュ(通常階: rgba(210,228,236,0.16*ratio) / 赤色非常灯階: rgba(220,90,85,0.14*ratio))を全画面へ乗せて減衰させ、漆黒→パッと再点灯の明暗コントラストを強化（安全階・通常防御階・その他の全描画は完全無変更）
+ *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 5)
+ *            - drawSingleDoorWithGlass() にて停車中(MOVING / CLEAR 以外)かつ worldState.lightIntensity <= 0.05 の完全暗転中のみ glassImpactPool の描画透明度へ 0.10 倍(ctx.globalAlpha = 0.10・try-finally で確実復元・GCゼロ)を適用し、動画(00:12 / 00:19)で確認された暗転中の白い曇り円浮きを完全解消（明転時は即座に 1.00 へ自然復帰・その他の描画は完全無変更）
  *   - [v17.0] (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 5)
  *            - 乗り遅れ暗転消滅演出に対応し、drawEntities() にて ent.takenAway === true の個体を描画スキップするよう更新
  *            - 停車中かつ worldState.lightIntensity <= 0.05 の完全暗転中は、廊下＆エンティティ描画直後(扉・ガラスの手前)へ rgba(2,3,5,0.94) の暗転カバーを適用し、天井蛍光灯だけ浮く見た目崩壊を防止
@@ -916,6 +919,29 @@ export function renderScene(ctx) {
 
         // 強化ガラス窓付きエレベーター左右ドア＆金属フレーム
         drawElevatorDoorsAndFrame(ctx, w, h);
+
+        // 乗り遅れ暗転中：金属扉・ガラス反射・網入り格子・枠ごと全画面完全停電ブラックアウト＆再点灯0.07sフラッシュ
+        const sc = worldState.currentScenario;
+        if (
+            sc &&
+            sc.leftBehindFateTriggered &&
+            st !== GAME_STATE.MOVING &&
+            st !== GAME_STATE.CLEAR &&
+            st !== GAME_STATE.TITLE &&
+            st !== GAME_STATE.JUMPSCARE
+        ) {
+            if (sc.leftBehindBlackoutTimer > 0) {
+                ctx.fillStyle = 'rgba(1,2,3,0.97)';
+                ctx.fillRect(0, 0, w, h);
+            } else if (sc.leftBehindRevealLightTimer > 0.21) {
+                const flashRatio = clamp((sc.leftBehindRevealLightTimer - 0.21) / 0.07, 0, 1);
+                const isRedFlash = (sc.lightMode === LIGHT_MODE.RED_EMERGENCY);
+                ctx.fillStyle = isRedFlash
+                    ? `rgba(220,90,85,${0.14 * flashRatio})`
+                    : `rgba(210,228,236,${0.16 * flashRatio})`;
+                ctx.fillRect(0, 0, w, h);
+            }
+        }
 
         // 30F以下移動中の一瞬照明チカつきをエレベーター内フレーム＆窓へ反映
         if (st === GAME_STATE.MOVING && worldState.lightIntensity < 0.8) {
