@@ -1,8 +1,10 @@
 /**
  * constants.js
- * @version v23.0 (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 1)
+ * @version v24.0 (RealBreaker Rush Speed & Phase-Synced Motion - Phase 1)
  * @changes
- *   - [v23.0] キャッシュバージョン MODULE_VER を '23' へ更新
+ *   - [v24.0] キャッシュバージョン MODULE_VER を '24' へ更新
+ *   - [v23.0] (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '23' へ更新
  *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '22' へ更新
  *            - 既存14種の化け物を1体も削らず新規22階枠(50%で新怪物／50%で安全人間階)を追加するため、GAME_CONFIG.FLOOR_NUMBERS を全21停車階 → 全22停車階(48F〜2F・ケーブル軋み節目 idx 5/9/14/18 はすべて3階差維持)へ拡張
@@ -75,7 +77,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '23';
+export const MODULE_VER = '24';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;

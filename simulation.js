@@ -1,10 +1,14 @@
 /**
  * simulation.js
- * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 8)
+ * @version v24.0 (RealBreaker Rush Speed & Phase-Synced Motion - Phase 4)
  * @changes
- *   - [v22.0] 5体目のリアル怪物(ENTITY_KIND.REAL_BREAKER)専用の出現分岐を SIDE_DOOR_CONFIG 分岐より前に配置して横ドア軋み音の誤爆を完全防止し、横ドア瞬間全開・audioExtra.playWallBreach() 発火・生々しい建物振動シェイク(time:0.26 / mag:7.5)を実装
- *   - [v22.0] REAL_BREAKER の破壊出現ステートマシン(breaching：横ドア粉砕 0.32s 踏み込み / 上壁ぶち破り 0.36s 重力落下→着地 audioExtra.playDropThud → chase 猛追)、重い巨体歩幅(stepRate: 6.2)、isBreathCloseKind() 連携、hitGlass 時強制着地＆強シェイク(14)、および専用ジャンプスケア JUMPSCARE_STYLE.REAL_WALL_CRUSH(0.95s 無音カット同期・shakeMagnitude: 16)を追加
- *   - [v22.0] 2体同時 BANG 時の2回目自動激突連打をフロア全体最大1回(sc.multiBangExtraFired)へ整理し、左右揃い踏みの迫力を保ちつつ4連発の騒がしさを解消（単体 BANG・人間ノック・その他全ロジックは完全無変更）
+ *   - [v24.0] 壁破り怪物(REAL_BREAKER)の猛突進リバランスとして、BREAKER_DOOR_STUN_SEC を 0.32 → 0.14、BREAKER_UPPER_FALL_SEC を 0.36 → 0.30 へ短縮
+ *   - [v24.0] REAL_BREAKER の横ドア合流係数を 3.2 → 5.5 へ引き上げ、ドア粉砕直後に廊下中央寄りへ勢いよく飛び出す軌道へ補正
+ *   - [v24.0] REAL_BREAKER の phaseRate を 8.5 → 11.6（足音と100%位相同期）、stepRate を 6.2 → 9.2（3.68歩/秒の重量級連続足音）へ更新（その他すべての進行・判定・音響ロジックは完全無変更）
+ *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 8)
+ *            - 5体目のリアル怪物(ENTITY_KIND.REAL_BREAKER)専用の出現分岐を SIDE_DOOR_CONFIG 分岐より前に配置して横ドア軋み音の誤爆を完全防止し、横ドア瞬間全開・audioExtra.playWallBreach() 発火・生々しい建物振動シェイク(time:0.26 / mag:7.5)を実装
+ *            - REAL_BREAKER の破壊出現ステートマシン(breaching：横ドア粉砕 0.32s 踏み込み / 上壁ぶち破り 0.36s 重力落下→着地 audioExtra.playDropThud → chase 猛追)、重い巨体歩幅(stepRate: 6.2)、isBreathCloseKind() 連携、hitGlass 時強制着地＆強シェイク(14)、および専用ジャンプスケア JUMPSCARE_STYLE.REAL_WALL_CRUSH(0.95s 無音カット同期・shakeMagnitude: 16)を追加
+ *            - 2体同時 BANG 時の2回目自動激突連打をフロア全体最大1回(sc.multiBangExtraFired)へ整理し、左右揃い踏みの迫力を保ちつつ4連発の騒がしさを解消（単体 BANG・人間ノック・その他全ロジックは完全無変更）
  *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 4)
  *            - 乗り遅れ暗転中(directorPacing.isAmbushBlackout(sc))は updateEntities()・updateDoorFeints() を先頭で一括凍結し、暗転中への移動・落下・変貌・予兆音・足音・2体目連打/爪擦れ・ドアバタン音漏れを完全遮断
  *            - updateFloorLamps() は暗転中・無音のタメ区間(isAmbushBlackout / isAmbushSilenceHold)のみ SEQUENTIAL_OUT / PASS_OUT の新規球切れを抑止しつつ、末尾の setLampHumLevel() を毎フレーム実行して暗転時の蛍光灯ハム完全無音化＆明転時自動復帰を保証
@@ -126,8 +130,8 @@ const SEQUENTIAL_OUT_STEPS = Object.freeze([
 ]);
 
 /** REAL_BREAKER の破壊出現所要時間（横ドア破り踏み込み / 上壁ぶち破り重力落下） */
-const BREAKER_DOOR_STUN_SEC = 0.32;
-const BREAKER_UPPER_FALL_SEC = 0.36;
+const BREAKER_DOOR_STUN_SEC = 0.14;
+const BREAKER_UPPER_FALL_SEC = 0.30;
 
 /** 蛍光灯環境ハムの前回送信レベル（不要なAudioParam連続スケジュール防止用） */
 let lastSentLampHumLevel = -1;
@@ -916,7 +920,8 @@ function updateEntities(sc, dt) {
         if (SIDE_DOOR_CONFIG[ent.source]) {
             const curDoor = sc.doorStates[ent.source] || 0;
             sc.doorStates[ent.source] = Math.min(1, curDoor + dt * 3.8);
-            ent.lane += (ent.targetLane - ent.lane) * Math.min(1, dt * 3.2);
+            const laneMergeRate = (ent.kind === ENTITY_KIND.REAL_BREAKER) ? 5.5 : 3.2;
+            ent.lane += (ent.targetLane - ent.lane) * Math.min(1, dt * laneMergeRate);
         }
 
         const pan = calcPanFromLane(ent.lane);
@@ -1059,6 +1064,8 @@ function updateEntities(sc, dt) {
                 ent.kind === ENTITY_KIND.DROP_LURKER
             ) {
                 phaseRate = 14;
+            } else if (ent.kind === ENTITY_KIND.REAL_BREAKER) {
+                phaseRate = 11.6;
             }
             ent.phase += dt * phaseRate;
         }
@@ -1111,14 +1118,14 @@ function updateEntities(sc, dt) {
             }
         }
 
-        // 足音生成（左右ステレオパン付き・到着直後 0.32s 静寂保護・無音のタメ区間 0.70s〜0.95s 抑止・sprinter専用連続ダッシュ足音・realBreaker重い歩幅・無音系除外）
+        // 足音生成（左右ステレオパン付き・到着直後 0.32s 静寂保護・無音のタメ区間 0.70s〜0.95s 抑止・sprinter専用連続ダッシュ足音・realBreaker重量級連続足音・無音系除外）
         let stepRate = 7.5;
         if (ent.kind === ENTITY_KIND.SPRINTER) {
             stepRate = 14.5;
         } else if (ent.kind === ENTITY_KIND.CRAWLER || ent.kind === ENTITY_KIND.DROP_LURKER) {
             stepRate = 13;
         } else if (ent.kind === ENTITY_KIND.REAL_BREAKER) {
-            stepRate = 6.2;
+            stepRate = 9.2;
         } else if (ent.kind === ENTITY_KIND.HAT_WOMAN) {
             stepRate = 5.5;
         }

@@ -1,8 +1,10 @@
 /**
  * monster_real5.js
- * @version v23.0 (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 3)
+ * @version v24.0 (RealBreaker Rush Speed & Phase-Synced Motion - Phase 2)
  * @changes
- *   - [v23.0] 3本消灯後の暗い無人消灯階(empty_poltergeist)で横ドア破口・破片・粉塵が暗潰れするのを防ぐため、drawSideDoorBreachEffect() の dim へ暗所安全下限 0.26 を確保する補正を追加（モーション・本体描画・上壁破口・ジャンプスケア・外部画像制御は完全無変更）
+ *   - [v24.0] drawRealBreaker() の追撃モーション角速度を足音(3.68歩/秒・phaseRate 11.6)と100%位相同期する係数 1.0 へ統一し、振幅を重量級ダッシュ向け(swayX: 0.038, bounceY: 0.042, tiltRad: 0.056, scaleY: 0.018)へ更新（破口・顔・ジャンプスケア・外部画像制御は完全無変更）
+ *   - [v23.0] (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 3)
+ *            - 3本消灯後の暗い無人消灯階(empty_poltergeist)で横ドア破口・破片・粉塵が暗潰れするのを防ぐため、drawSideDoorBreachEffect() の dim へ暗所安全下限 0.26 を確保する補正を追加（モーション・本体描画・上壁破口・ジャンプスケア・外部画像制御は完全無変更）
  *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 5)
  *            - 5体目のリアル怪物(realBreaker: 壁を破る異質な化け物)専用のハイブリッド描画・破壊エフェクト・ジャンプスケア演出モジュールを新規作成
  *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
@@ -744,7 +746,7 @@ export function drawRealBreaker(ctx, p, ent, vis, viewHeight) {
         worldState.lightMode
     );
 
-    // 5. 巨体特有の動き（重い一歩の沈み込み・突破時の前傾・ガラス激突時の荒々しい叩きつけ揺れ）
+    // 5. 巨体特有の動き（足音位相同期の重量級ダッシュ・突破時の前傾・ガラス激突時の荒々しい叩きつけ揺れ）
     const aspect = resolved.sw / resolved.sh;
     const drawH = isHitGlass ? (unit * 1.03) : (unit * 1.04);
     const drawW = drawH * aspect;
@@ -769,11 +771,11 @@ export function drawRealBreaker(ctx, p, ent, vis, viewHeight) {
         tiltRad = (ent.lane < 0 ? 0.065 : -0.065);
         scaleY = 0.97 + Math.abs(Math.sin(ph * 2.0)) * 0.04;
     } else {
-        // ズシン、ズシンと重く迫る巨体追撃歩調
-        swayX = Math.sin(ph * 0.65) * unit * 0.032;
-        bounceY = Math.abs(Math.sin(ph * 0.95)) * unit * 0.034;
-        tiltRad = Math.sin(ph * 0.65) * 0.046;
-        scaleY = 1.0 + Math.sin(ph * 0.95) * 0.014;
+        // 足音(3.68歩/秒・phaseRate 11.6)と100%位相同期する重量級ダッシュ追撃歩調（係数 1.0 統一）
+        swayX = Math.sin(ph) * unit * 0.038;
+        bounceY = Math.abs(Math.sin(ph)) * unit * 0.042;
+        tiltRad = Math.sin(ph) * 0.056;
+        scaleY = 1.0 + Math.sin(ph) * 0.018;
     }
 
     // 遠距離フェード（破壊出現時は即座にくっきり見せる）

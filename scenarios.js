@@ -1,10 +1,13 @@
 /**
  * scenarios.js
- * @version v23.0 (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 4)
+ * @version v24.0 (RealBreaker Rush Speed & Phase-Synced Motion - Phase 3)
  * @changes
- *   - [v23.0] 無人消灯階(empty_poltergeist)の毎回同じ展開を解消するため、SafeStorage('elv_run_history_v22') 履歴へ5回1セット・バランスシャッフルバッグ emptyBreakerBag(['door','upperWall','empty','empty','empty']：偏りゼロの横ドア破り20% / 上壁破り20% / 従来通り無人階60%・袋境界の3連続乱入防止ガード付き)を追加
- *   - [v23.0] buildEmptyPoltergeistFloor() を追加し、乱入時も前半 0.00s〜2.62s を無人階と完全同一(FLICKER＋SEQUENTIAL_OUT＋leftFar 0.55s＋farKnock 1.55s)に揃えたうえで、playSubSilenceDrop 終了＋100ms 静寂後の delay: 2.72s に REAL_BREAKER が壁・扉をぶち破って出現(後半フェイント除去・note 更新)するよう実装
- *   - [v23.0] 同ランで #21(breaker_event)にも REAL_BREAKER が出る場合は横ドア⇔上壁の別パターンへ自動ペアリングし、同破壊演出の同ラン重複0%・合計15人保証・既存14種1周遭遇・8大ハード隣接制約・3ゾーン均等分散を100%維持（その他の全ロジックは完全無変更）
+ *   - [v24.0] 壁破り怪物(REAL_BREAKER)の猛突進リバランスとして、buildEmptyPoltergeistFloor()(#7)および buildBreakerEventFloor()(#21)の REAL_BREAKER 速度を 0.26 → 0.40 へ引き上げ
+ *   - [v24.0] buildBreakerEventFloor()(#21: 人間追撃階)の REAL_BREAKER 出現遅延を、最速反射押しでの早閉め罠0%・救助チャイム非衝突・人間乗車後猶予 1.15〜1.26s を満たす横ドア(2.95 → 3.65)・上壁(2.90 → 3.65)へ統一同期（#7 の delay: 2.72 およびアンチ偏りシャッフル・バランスバッグ・15人保証は完全無変更）
+ *   - [v23.0] (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 4)
+ *            - 無人消灯階(empty_poltergeist)の毎回同じ展開を解消するため、SafeStorage('elv_run_history_v22') 履歴へ5回1セット・バランスシャッフルバッグ emptyBreakerBag(['door','upperWall','empty','empty','empty']：偏りゼロの横ドア破り20% / 上壁破り20% / 従来通り無人階60%・袋境界の3連続乱入防止ガード付き)を追加
+ *            - buildEmptyPoltergeistFloor() を追加し、乱入時も前半 0.00s〜2.62s を無人階と完全同一(FLICKER＋SEQUENTIAL_OUT＋leftFar 0.55s＋farKnock 1.55s)に揃えたうえで、playSubSilenceDrop 終了＋100ms 静寂後の delay: 2.72s に REAL_BREAKER が壁・扉をぶち破って出現(後半フェイント除去・note 更新)するよう実装
+ *            - 同ランで #21(breaker_event)にも REAL_BREAKER が出る場合は横ドア⇔上壁の別パターンへ自動ペアリングし、同破壊演出の同ラン重複0%・合計15人保証・既存14種1周遭遇・8大ハード隣接制約・3ゾーン均等分散を100%維持（その他の全ロジックは完全無変更）
  *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 7)
  *            - 既存14種の化け物を1体も削らず合計15人保証を維持するため、#18(ceiling_chase)から人間1人を移譲し、新規22階目 #21(breaker_event：4回1セットのバランス・シャッフルバッグ ['door','upperWall','safe','safe'] ＋袋境界3連続防止ガードにより偏りゼロの厳密 25%/25%/50% で壁・扉ぶち破りリアル怪物 REAL_BREAKER または静かな通常人間階を生成)を追加
  *            - 偏りのない4層アンチ偏りランダムエンジンを実装：全21テンプレートへ一意な安定 slotId を明示刻印し、①8大ハード隣接・端点制約(EMPTYを統合したSAFE系統・CHASE・MIMIC・SOLO_MONSTER・同一化け物 hasSharedMonsterKind・天井系・リアル系全般・quietDelay・赤非常灯の各2連続禁止＋48F安全開幕＋04F⇔02F重複禁止)、②全18通り充足の3ゾーン均等分散、③SafeStorage('elv_run_history_v22')クロスラン履歴による同階再発禁止・サプライズ枠ゾーン移動・最終階3パターン＆6編成モード連続禁止を120回探索＋最大40パス決定論的2-optスワップ修復で実現
@@ -759,7 +762,7 @@ function buildRealPairAndTrioFloors(prevMode) {
  * 無人消灯階(#7: empty_poltergeist)を5回1セット・バランスバッグ結果から構築する
  * - 常に人間0人（合計15人保証を厳密維持）
  * - 前半 0.00s〜2.62s（FLICKER＋SEQUENTIAL_OUT＋leftFar 0.55s＋farKnock 1.55s）は全分岐で完全同一（メタ読み0%）
- * - 'door'(20%) / 'upperWall'(20%)：playSubSilenceDrop 終了(2.62s)＋100ms 静寂後の delay: 2.72s に REAL_BREAKER が壁・扉をぶち破って出現
+ * - 'door'(20%) / 'upperWall'(20%)：playSubSilenceDrop 終了(2.62s)＋100ms 静寂後の delay: 2.72s に REAL_BREAKER が速度 0.40 で壁・扉をぶち破って猛突進
  * - 'empty'(60%)：従来通りの誰もいないポルターガイスト階
  * @param {'door'|'upperWall'|'empty'} outcome
  * @returns {object}
@@ -777,7 +780,7 @@ function buildEmptyPoltergeistFloor(outcome) {
                     kind: ENTITY_KIND.REAL_BREAKER,
                     source: breachDoor,
                     delay: 2.72,
-                    speed: 0.26,
+                    speed: 0.40,
                     breachType: 'door',
                     breachDepth: 0.64
                 }
@@ -801,7 +804,7 @@ function buildEmptyPoltergeistFloor(outcome) {
                     kind: ENTITY_KIND.REAL_BREAKER,
                     source: 'far',
                     delay: 2.72,
-                    speed: 0.26,
+                    speed: 0.40,
                     lane: upperLane,
                     breachType: 'upperWall',
                     breachDepth: 0.62
@@ -833,8 +836,8 @@ function buildEmptyPoltergeistFloor(outcome) {
 /**
  * 新規22階目(#21: breaker_event)をバランスシャッフルバッグの結果から構築する
  * - 常に人間1人（合計15人保証を厳密維持）
- * - 'door'(25%)：横の中ドア(leftMid/rightMid)粉砕突破＋REAL_BREAKER 猛追
- * - 'upperWall'(25%)：上壁・天井(depth:0.62)ぶち破り落下＋REAL_BREAKER 猛追
+ * - 'door'(25%)：横の中ドア(leftMid/rightMid)粉砕突破＋REAL_BREAKER 猛追(delay: 3.65, speed: 0.40)
+ * - 'upperWall'(25%)：上壁・天井(depth:0.62)ぶち破り落下＋REAL_BREAKER 猛追(delay: 3.65, speed: 0.40)
  * - 'safe'(50%)：同じ照明・速度・構図のまま何も壊れない静かな通常人間階（メタ読み0%）
  * @param {'door'|'upperWall'|'safe'} outcome
  * @returns {object}
@@ -855,8 +858,8 @@ function buildBreakerEventFloor(outcome) {
                 {
                     kind: ENTITY_KIND.REAL_BREAKER,
                     source: breachDoor,
-                    delay: 2.95,
-                    speed: 0.26,
+                    delay: 3.65,
+                    speed: 0.40,
                     breachType: 'door',
                     breachDepth: 0.64
                 }
@@ -876,8 +879,8 @@ function buildBreakerEventFloor(outcome) {
                 {
                     kind: ENTITY_KIND.REAL_BREAKER,
                     source: 'far',
-                    delay: 2.90,
-                    speed: 0.26,
+                    delay: 3.65,
+                    speed: 0.40,
                     lane: upperLane,
                     breachType: 'upperWall',
                     breachDepth: 0.62
