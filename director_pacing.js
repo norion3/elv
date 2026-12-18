@@ -1,13 +1,17 @@
 /**
  * director_pacing.js
- * @version v19.0 (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 3)
+ * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 3)
  * @changes
- *   - [v19.0] audio_horror.js の高優先クールダウン干渉を完全に排除するため、暗転音＆点灯リビール音の参照先を新規モジュール audio_ambush.js(audioAmbush) へ切替
- *   - [v19.0] 人間が窓を必死に叩く時間を 0.38s → 0.95s へ延長し、shouldSuppressHumanSecondKnock() を hitGlassTime >= 0.70s 基準へ変更することで、化け物の初期距離に依らず「2連ノック×2回(計4打) → 250ms の無音のタメ → 3回目暴発ゼロ」を厳密保証
- *   - [v19.0] 追撃化け物の速度を残り距離連動の動的追撃速度(0.08〜0.78/s)へ変更し、開始位置より後ろへ戻さず入口到達(0.055)も防ぐ安全最小深度クランプ(0.14)により、背後足踏み硬直・後ろワープ・暗転前ガラス暴発を完全根絶
- *   - [v19.0] 暗転時間を 0.22s → 0.62s(0.00s停電スパーク → +0.07s〜0.455s暗闇襲撃音 → 165ms漆黒無音)へ延長し、暗転中は同フロア全エンティティの移動速度を 0 凍結して2体化け物階での割り込み発音を物理遮断
- *   - [v19.0] 暗転中のヒビ先浮きを廃止し、0.62s 後の再点灯瞬間に「1フレーム鮮明点灯(0.28s間 lightIntensity >= 0.72 保証で FLICKER 暗失敗ゼロ)＋人間消滅＆同じ窓の目の前に怪物＋BANG型のみ点灯瞬間ヒビ＆シェイク＋全14種怪物別リビール音 audioAmbush.playAmbushReveal()＋'……外で何かが起きました'」を 0ms 同時発火
- *   - [v19.0] 明転後の凍りつく凝視の間を 0.95s → 1.15s、襲撃階ハード上限を 3.40s → 4.80s へ拡張し、ぶつ切り発車を完全根絶（安全階・通常防御階・到着初動静寂は完全無変更）
+ *   - [v20.0] 暗転中・無音のタメ区間・固有予兆音ミュート区間の判定ヘルパー isAmbushBlackout(sc) / isAmbushSilenceHold(sc) / isAmbushCueMuted(sc) を実装し、directorPacing へ公開（0.25s 予兆音停止 ＋ 0.70s〜0.95s 完全無音のタメ ＋ 0.62s 暗転凍結の2段階静寂ガード基盤）
+ *   - [v20.0] 追撃化け物が中央の金属ドア支柱(0.409w〜0.591w)裏へ隠れる幾何問題を解消するため、追撃誘導レーンおよび未出現時初期レーンを人間の肩越しにくっきり覗く sideSign * 0.42(AMBUSH_CHASE_ABS_LANE) へ補正
+ *   - [v20.0] 複数人間階でも他窓人間のノックが主役の無音のタメ(0.70s〜0.95s)へ割り込まないよう、shouldSuppressHumanSecondKnock() で isAmbushSilenceHold(sc) との同期抑止を追加（その他の進行・暗転・点灯・終了判定ロジックは完全無変更）
+ *   - [v19.0] (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 3)
+ *            - audio_horror.js の高優先クールダウン干渉を完全に排除するため、暗転音＆点灯リビール音の参照先を新規モジュール audio_ambush.js(audioAmbush) へ切替
+ *            - 人間が窓を必死に叩く時間を 0.38s → 0.95s へ延長し、shouldSuppressHumanSecondKnock() を hitGlassTime >= 0.70s 基準へ変更することで、化け物の初期距離に依らず「2連ノック×2回(計4打) → 250ms の無音のタメ → 3回目暴発ゼロ」を厳密保証
+ *            - 追撃化け物の速度を残り距離連動の動的追撃速度(0.08〜0.78/s)へ変更し、開始位置より後ろへ戻さず入口到達(0.055)も防ぐ安全最小深度クランプ(0.14)により、背後足踏み硬直・後ろワープ・暗転前ガラス暴発を完全根絶
+ *            - 暗転時間を 0.22s → 0.62s(0.00s停電スパーク → +0.07s〜0.455s暗闇襲撃音 → 165ms漆黒無音)へ延長し、暗転中は同フロア全エンティティの移動速度を 0 凍結して2体化け物階での割り込み発音を物理遮断
+ *            - 暗転中のヒビ先浮きを廃止し、0.62s 後の再点灯瞬間に「1フレーム鮮明点灯(0.28s間 lightIntensity >= 0.72 保証で FLICKER 暗失敗ゼロ)＋人間消滅＆同じ窓の目の前に怪物＋BANG型のみ点灯瞬間ヒビ＆シェイク＋全14種怪物別リビール音 audioAmbush.playAmbushReveal()＋'……外で何かが起きました'」を 0ms 同時発火
+ *            - 明転後の凍りつく凝視の間を 0.95s → 1.15s、襲撃階ハード上限を 3.40s → 4.80s へ拡張し、ぶつ切り発車を完全根絶（安全階・通常防御階・到着初動静寂は完全無変更）
  *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 4)
  *            - 既存 simulation.js を肥大化させずにホラーの「間(ま)」と乗り遅れ襲撃シーケンスを一元制御する完全ステートレス演出ディレクターを新規作成
  *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
@@ -65,9 +69,11 @@ export const PACING_CONFIG = Object.freeze({
 
     /** 乗り遅れ人間への背後襲撃シーケンス（怪物がいる階限定） */
     AMBUSH_SPAWN_DEPTH: 0.78,
+    AMBUSH_CHASE_ABS_LANE: 0.42,
     AMBUSH_CHASE_MIN_SPEED: 0.08,
     AMBUSH_CHASE_MAX_SPEED: 0.78,
     AMBUSH_MIN_BEHIND_DEPTH: 0.14,
+    AMBUSH_CUE_MUTE_SEC: 0.25,
     AMBUSH_KNOCK_STOP_SEC: 0.70,
     AMBUSH_TRIGGER_DEPTH: 0.24,
     AMBUSH_MIN_HUMAN_KNOCK_SEC: 0.95,
@@ -101,6 +107,20 @@ function isMimicEntityKind(kind) {
  */
 function calcPanFromLane(lane) {
     return clamp((Number.isFinite(lane) ? lane : 0) * 1.15, -0.75, 0.75);
+}
+
+/**
+ * 進行中の乗り遅れ襲撃における主役被害者のノック経過秒数を安全に取得する
+ * @param {object|null} sc
+ * @returns {number}
+ */
+function getAmbushVictimKnockTime(sc) {
+    if (!sc) return 0;
+    const victim = sc.ambushVictim;
+    if (victim && Number.isFinite(victim.hitGlassTime)) {
+        return victim.hitGlassTime;
+    }
+    return Number.isFinite(sc.ambushWaitTimer) ? sc.ambushWaitTimer : 0;
 }
 
 /**
@@ -164,9 +184,42 @@ export function isAmbushAttacker(sc, ent) {
 }
 
 /**
+ * 現在、乗り遅れ襲撃の 0.62s 完全暗転中かどうかを返す
+ * @param {object|null} sc
+ * @returns {boolean}
+ */
+export function isAmbushBlackout(sc) {
+    return Boolean(sc && sc.leftBehindFateTriggered && sc.leftBehindBlackoutTimer > 0);
+}
+
+/**
+ * 現在、乗り遅れ襲撃の「無音のタメ区間」(0.70s〜0.95s)かどうかを返す
+ * - 怪物がいない安全階では常に false
+ * @param {object|null} sc
+ * @returns {boolean}
+ */
+export function isAmbushSilenceHold(sc) {
+    if (!sc || !sc.ambushActive || sc.leftBehindFateTriggered) return false;
+    return getAmbushVictimKnockTime(sc) >= PACING_CONFIG.AMBUSH_KNOCK_STOP_SEC;
+}
+
+/**
+ * 現在、化け物固有予兆音(4種)をミュートすべき区間(追撃中 0.25s〜 または暗転中)かどうかを返す
+ * - 予兆音の余韻(最大0.62s)が無音のタメ(0.70s〜0.95s)および暗転へはみ出すのを根絶する
+ * - 怪物がいない安全階では常に false
+ * @param {object|null} sc
+ * @returns {boolean}
+ */
+export function isAmbushCueMuted(sc) {
+    if (isAmbushBlackout(sc)) return true;
+    if (!sc || !sc.ambushActive || sc.leftBehindFateTriggered) return false;
+    return getAmbushVictimKnockTime(sc) >= PACING_CONFIG.AMBUSH_CUE_MUTE_SEC;
+}
+
+/**
  * 取り残された人間の追加ノックを抑止すべきかを判定する
  * - 怪物がいる階では 1回目(0.00s/0.17s)＋2回目(0.48s/0.65s) の計4打完了後(hitGlassTime >= 0.70s)で抑止し、
- *   0.70s〜0.95s の 250ms 間を「ふっと手が止まる無音のタメ」にしつつ 3回目暴発を 0% にする
+ *   複数人間階でも他窓人間のノックを主役の無音のタメ(isAmbushSilenceHold)へ同期抑止する
  * - 怪物がいない安全階では常に false（通常通り切なくノックを続ける）
  * @param {object|null} sc
  * @param {object|null} ent
@@ -176,7 +229,7 @@ export function shouldSuppressHumanSecondKnock(sc, ent) {
     if (!sc || !ent || !ent.isHuman || !ent.hitGlass) return false;
     if (sc.leftBehindFateTriggered) return true;
     if (sc.ambushActive) {
-        return ent.hitGlassTime >= PACING_CONFIG.AMBUSH_KNOCK_STOP_SEC;
+        return isAmbushSilenceHold(sc) || ent.hitGlassTime >= PACING_CONFIG.AMBUSH_KNOCK_STOP_SEC;
     }
     return false;
 }
@@ -218,17 +271,20 @@ export function prepareLeftBehindAmbush(sc, humanEnt) {
     if (!attacker) return false;
 
     const targetSide = humanEnt.glassSide || (humanEnt.lane < 0 ? 'left' : 'right');
+    const sideSign = (targetSide === 'left') ? -1 : 1;
     const targetLane = Number.isFinite(humanEnt.glassTargetLane) && humanEnt.glassTargetLane !== 0
         ? humanEnt.glassTargetLane
-        : (targetSide === 'left' ? -0.33 : 0.33);
+        : (sideSign * 0.33);
+    // 中央の金属ドア支柱(0.409w〜0.591w)裏への隠れを回避し、窓内・人間の肩越しにくっきり覗く黄金追撃レーン
+    const chaseLane = sideSign * PACING_CONFIG.AMBUSH_CHASE_ABS_LANE;
 
-    // 未出現の化け物は廊下奥の暗がり(depth: 0.78・フェードイン領域)から自然に出現させる
+    // 未出現の化け物は廊下奥の暗がり(depth: 0.78・フェードイン領域)から肩越しレーンへ自然に出現させる
     if (!attacker.spawned) {
         attacker.spawned = true;
         attacker.source = 'far';
         attacker.depth = PACING_CONFIG.AMBUSH_SPAWN_DEPTH;
-        attacker.lane = targetLane * 0.45;
-        attacker.targetLane = targetLane * 0.70;
+        attacker.lane = chaseLane;
+        attacker.targetLane = chaseLane;
     }
 
     // DROP_LURKER が天井潜伏(cling)のまま硬直するのを防ぐため即座に床這い追撃へ移行
@@ -252,6 +308,7 @@ export function prepareLeftBehindAmbush(sc, humanEnt) {
     sc.ambushVictim = humanEnt;
     sc.ambushTargetSide = targetSide;
     sc.ambushTargetLane = targetLane;
+    sc.ambushChaseLane = chaseLane;
     sc.ambushMinDepth = minBehind;
     sc.ambushWaitTimer = 0;
     return true;
@@ -430,23 +487,22 @@ export function updateLeftBehindAmbush(sc, dt) {
     if (sc.ambushActive && !sc.leftBehindFateTriggered) {
         sc.ambushWaitTimer = (Number.isFinite(sc.ambushWaitTimer) ? sc.ambushWaitTimer : 0) + dt;
         const attacker = sc.ambushAttacker;
-        const victim = sc.ambushVictim;
 
         if (!attacker || attacker.entered) {
             sc.ambushActive = false;
             return;
         }
 
-        // 視覚的に人間の真後ろへ回り込むレーン誘導
-        if (!attacker.hitGlass && Number.isFinite(sc.ambushTargetLane)) {
-            const chaseLane = sc.ambushTargetLane * 0.72;
+        // 中央の金属ドア支柱裏を避け、人間の肩越し(sideSign * 0.42)にくっきり姿が覗くレーンへ滑らか誘導
+        if (!attacker.hitGlass) {
+            const fallbackSign = (sc.ambushTargetSide === 'left') ? -1 : 1;
+            const chaseLane = Number.isFinite(sc.ambushChaseLane)
+                ? sc.ambushChaseLane
+                : (fallbackSign * PACING_CONFIG.AMBUSH_CHASE_ABS_LANE);
             attacker.lane += (chaseLane - attacker.lane) * Math.min(1, dt * 6.5);
         }
 
-        const victimKnockTime = (victim && Number.isFinite(victim.hitGlassTime))
-            ? victim.hitGlassTime
-            : sc.ambushWaitTimer;
-
+        const victimKnockTime = getAmbushVictimKnockTime(sc);
         const reachedBehind = attacker.hitGlass || attacker.depth <= PACING_CONFIG.AMBUSH_TRIGGER_DEPTH;
         const timedOut = sc.ambushWaitTimer >= PACING_CONFIG.AMBUSH_MAX_WAIT_SEC;
 
@@ -484,7 +540,7 @@ export function updateLeftBehindAmbush(sc, dt) {
 
 /**
  * POST_CLOSE 中のエンティティ実効速度を算出する
- * - 乗り遅れ暗転中(leftBehindBlackoutTimer > 0)は同フロア全個体を 0 凍結し、2体目の割り込み発音を完全遮断
+ * - 乗り遅れ暗転中(isAmbushBlackout)は同フロア全個体を 0 凍結し、2体目の割り込み発音を完全遮断
  * - 乗り遅れ襲撃の追撃化け物は残り距離連動の動的追撃速度(0.08〜0.78/s)で 0.95s ちょうどに背後へ滑らか到達
  * - 通常接近中の STARE 型は早送り感のない自然な歩幅詰め(>= 0.42/s)、BANG 型は >= 0.56/s、人間は >= 0.46/s
  * @param {object|null} sc
@@ -494,7 +550,7 @@ export function updateLeftBehindAmbush(sc, dt) {
  */
 export function getPostCloseEffectiveSpeed(sc, ent, baseSpeed) {
     // 暗転中(0.62s)は漆黒の静寂と無音の溜めを守るため同フロア全個体の進行を凍結
-    if (sc && sc.leftBehindFateTriggered && sc.leftBehindBlackoutTimer > 0) {
+    if (isAmbushBlackout(sc)) {
         return 0;
     }
 
@@ -503,10 +559,7 @@ export function getPostCloseEffectiveSpeed(sc, ent, baseSpeed) {
     }
 
     if (isAmbushAttacker(sc, ent)) {
-        const victim = sc.ambushVictim;
-        const victimKnockTime = (victim && Number.isFinite(victim.hitGlassTime))
-            ? victim.hitGlassTime
-            : (sc.ambushWaitTimer || 0);
+        const victimKnockTime = getAmbushVictimKnockTime(sc);
         const remainTime = Math.max(0.18, PACING_CONFIG.AMBUSH_MIN_HUMAN_KNOCK_SEC - victimKnockTime);
         const remainDist = Math.max(0, ent.depth - PACING_CONFIG.AMBUSH_TRIGGER_DEPTH);
         return clamp(
@@ -598,6 +651,9 @@ export const directorPacing = Object.freeze({
     shouldSuppressArrivalFootstep,
     hasActiveMonsterOnFloor,
     isAmbushAttacker,
+    isAmbushBlackout,
+    isAmbushSilenceHold,
+    isAmbushCueMuted,
     shouldSuppressHumanSecondKnock,
     prepareLeftBehindAmbush,
     clampAmbushAttackerDepth,

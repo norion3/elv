@@ -1,9 +1,11 @@
 /**
  * main.js
- * @version v19.0 (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 4)
+ * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 6)
  * @changes
- *   - [v19.0] キャッシュバスター統一バージョン APP_VER を '19' へ更新し、新規モジュール含む全26モジュールへ自動伝播
- *   - [v19.0] Promise.all 並列ロードへ新規乗り遅れ暗転＆全14種怪物別点灯効果音モジュール(./audio_ambush.js)を追加し、bootApp() 実行前の並列読み込み完了を保証（起動シーケンス・メインループ本体は無変更）
+ *   - [v20.0] キャッシュバスター統一バージョン APP_VER を '20' へ更新し、全26モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v19.0] (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 4)
+ *            - キャッシュバスター統一バージョン APP_VER を '19' へ更新し、新規モジュール含む全26モジュールへ自動伝播
+ *            - Promise.all 並列ロードへ新規乗り遅れ暗転＆全14種怪物別点灯効果音モジュール(./audio_ambush.js)を追加し、bootApp() 実行前の並列読み込み完了を保証（起動シーケンス・メインループ本体は無変更）
  *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 6)
  *            - キャッシュバスター統一バージョン APP_VER を '18' へ更新し、新規2モジュール含む全25モジュールへ自動伝播
  *            - Promise.all 並列ロードへ新規リアルフォーリー音響モジュール(./audio_foley.js)を追加し、bootApp() 実行前の audioEngine への自己登録完了を保証（起動シーケンス・メインループ本体は無変更）
@@ -57,7 +59,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '19';
+export const APP_VER = '20';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';

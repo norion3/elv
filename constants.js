@@ -1,8 +1,10 @@
 /**
  * constants.js
- * @version v19.0 (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 1)
+ * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 1)
  * @changes
- *   - [v19.0] キャッシュバージョン MODULE_VER を '19' へ更新
+ *   - [v20.0] キャッシュバージョン MODULE_VER を '20' へ更新
+ *   - [v19.0] (Left-Behind Ambush Pacing & Per-Monster Reveal SFX - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '19' へ更新
  *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '18' へ更新
  *            - ホラーの「間」立て直しのため TIMING.FLOOR_STEP_SEC(0.25 → 0.28)・TIMING.POST_CLOSE_AFTER_HIT_SEC(0.70 → 0.92)・TIMING.POST_CLOSE_HARD_MAX_SEC(2.20 → 2.65) を更新
@@ -65,7 +67,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '19';
+export const MODULE_VER = '20';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;

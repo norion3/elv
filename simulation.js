@@ -1,9 +1,13 @@
 /**
  * simulation.js
- * @version v18.0 (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 5)
+ * @version v20.0 (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 4)
  * @changes
- *   - [v18.0] 新規演出ディレクターモジュール(director_pacing.js)を Promise.all へ並列ロードし、従来の POST_CLOSE 終了判定(shouldFinishPostClose)・閉鎖後接近速度＆追撃クランプ(getPostCloseEffectiveSpeed / clampAmbushAttackerDepth)・乗り遅れ演出(prepareLeftBehindAmbush / updateLeftBehindAmbush / shouldSuppressHumanSecondKnock)・到着初動静寂(shouldSuppressArrivalFootstep)をすべて directorPacing へ委譲（既存ロジック整理によりファイル肥大化を防止）
- *   - [v18.0] computeLampHumLevel() へ worldState.lightIntensity <= 0.05 時の即時 0 返却ガードを追加し、乗り遅れ暗転中の蛍光灯環境ハム無音化＆明転時自動復帰を updateFloorLamps() と競合ゼロで同期（その他の進行・判定・音響ロジックは完全無変更）
+ *   - [v20.0] 乗り遅れ暗転中(directorPacing.isAmbushBlackout(sc))は updateEntities()・updateDoorFeints() を先頭で一括凍結し、暗転中への移動・落下・変貌・予兆音・足音・2体目連打/爪擦れ・ドアバタン音漏れを完全遮断
+ *   - [v20.0] updateFloorLamps() は暗転中・無音のタメ区間(isAmbushBlackout / isAmbushSilenceHold)のみ SEQUENTIAL_OUT / PASS_OUT の新規球切れを抑止しつつ、末尾の setLampHumLevel() を毎フレーム実行して暗転時の蛍光灯ハム完全無音化＆明転時自動復帰を保証
+ *   - [v20.0] updateEntities() にて directorPacing.isAmbushCueMuted(sc)(0.25s〜)で化け物固有予兆音4種を抑止して余韻の無音タメ浸食を根絶し、directorPacing.isAmbushSilenceHold(sc)(0.70s〜0.95s)で足音を抑止して 250ms の完全静寂のタメを 100% 保護（その他の進行・判定・音響ロジックは完全無変更）
+ *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 5)
+ *            - 新規演出ディレクターモジュール(director_pacing.js)を Promise.all へ並列ロードし、従来の POST_CLOSE 終了判定(shouldFinishPostClose)・閉鎖後接近速度＆追撃クランプ(getPostCloseEffectiveSpeed / clampAmbushAttackerDepth)・乗り遅れ演出(prepareLeftBehindAmbush / updateLeftBehindAmbush / shouldSuppressHumanSecondKnock)・到着初動静寂(shouldSuppressArrivalFootstep)をすべて directorPacing へ委譲（既存ロジック整理によりファイル肥大化を防止）
+ *            - computeLampHumLevel() へ worldState.lightIntensity <= 0.05 時の即時 0 返却ガードを追加し、乗り遅れ暗転中の蛍光灯環境ハム無音化＆明転時自動復帰を updateFloorLamps() と競合ゼロで同期（その他の進行・判定・音響ロジックは完全無変更）
  *   - [v17.0] (Left-Behind Fate, Deep Floor Atmosphere & Chase Variations - Phase 4)
  *            - 乗り遅れ人間の暗転消滅演出を実装：停車・閉鎖観察中(POST_CLOSE / CLOSING)に人間が hitGlassTime >= 0.44s(2回目ノック 0.48s より手前)へ到達した瞬間、0.18s の廊下ブラックアウト(lightIntensity = 0.03)＋audioHorror.playLeftBehindFate() 発火＋外に残った出現済み人間の takenAway = true 化＋明転時の下部文 '……外で何かが起きました' 切替を実行（takenAway 個体の更新・ノックを即スキップし、該当階のみ shouldFinishPostClose() の余韻 0.74s / ハード上限 2.55s を動的確保）
  *            - 深層階環境演出として、30F 以下かつ targetFloor > 1 の MOVING 中に 25% 確率で movingElapsed 0.20s〜0.34s の一瞬照明チカつきを追加し、beginMovingToNextFloor() および arriveAtFloor() 全分岐(1Fクリア含む)での lightIntensity = 1.0 リセットを厳密保証（その他の進行・判定・音響ロジックは完全無変更）
@@ -626,6 +630,9 @@ function updateFloorLamps(sc) {
     const states = worldState.lampStates;
     const burned = worldState.lampBurnedOut;
     const t = worldState.openElapsed;
+    const canFireBurnout =
+        !directorPacing.isAmbushBlackout(sc) &&
+        !directorPacing.isAmbushSilenceHold(sc);
 
     if (pattern === LAMP_PATTERN.MID_DEAD) {
         states[0] = 0.95;
@@ -640,22 +647,24 @@ function updateFloorLamps(sc) {
         states[2] = 0.32;
         states[3] = 0.22;
     } else if (pattern === LAMP_PATTERN.SEQUENTIAL_OUT) {
-        // 奥から順番にパチッ！と球切れ（0.6s → 1.3s → 2.0s）
-        while (worldState.lampSeqFiredCount < SEQUENTIAL_OUT_STEPS.length) {
-            const step = SEQUENTIAL_OUT_STEPS[worldState.lampSeqFiredCount];
-            if (t >= step.time) {
-                worldState.lampSeqFiredCount++;
-                if (!burned[step.lampIdx]) {
-                    burned[step.lampIdx] = true;
-                    states[step.lampIdx] = 0;
-                    audioEngine.playLampBurnout(0);
-                    // 3本目消灯の +0.06s 後に静寂沈み込み音を発火
-                    if (step.lampIdx === 1) {
-                        audioHorror.playSubSilenceDrop(0.06);
+        // 奥から順番にパチッ！と球切れ（0.6s → 1.3s → 2.0s・暗転中＆無音タメ区間は新規球切れを抑止）
+        if (canFireBurnout) {
+            while (worldState.lampSeqFiredCount < SEQUENTIAL_OUT_STEPS.length) {
+                const step = SEQUENTIAL_OUT_STEPS[worldState.lampSeqFiredCount];
+                if (t >= step.time) {
+                    worldState.lampSeqFiredCount++;
+                    if (!burned[step.lampIdx]) {
+                        burned[step.lampIdx] = true;
+                        states[step.lampIdx] = 0;
+                        audioEngine.playLampBurnout(0);
+                        // 3本目消灯の +0.06s 後に静寂沈み込み音を発火
+                        if (step.lampIdx === 1) {
+                            audioHorror.playSubSilenceDrop(0.06);
+                        }
                     }
+                } else {
+                    break;
                 }
-            } else {
-                break;
             }
         }
         // 手前の残り1本だけ不安定に微弱揺らぎ
@@ -663,26 +672,28 @@ function updateFloorLamps(sc) {
             states[0] = 0.86 + Math.sin(t * 24) * 0.06;
         }
     } else if (pattern === LAMP_PATTERN.PASS_OUT) {
-        // 出現済み化け物が各蛍光灯の奥行きを通過した瞬間に真上の蛍光灯が「パチッ！」と切れる
-        const entities = sc.entities;
-        for (let i = 0; i < entities.length; i++) {
-            const ent = entities[i];
-            if (!ent.spawned || ent.entered || !ent.isMonster) continue;
-            for (let lampIdx = 3; lampIdx >= 0; lampIdx--) {
-                if (!burned[lampIdx] && ent.depth <= LAMP_DEPTHS[lampIdx]) {
-                    burned[lampIdx] = true;
-                    states[lampIdx] = 0;
-                    audioEngine.playLampBurnout(0);
-                    // 手前（最後）の蛍光灯消灯の +0.06s 後に静寂沈み込み音を発火
-                    if (lampIdx === 0) {
-                        audioHorror.playSubSilenceDrop(0.06);
+        // 出現済み化け物が各蛍光灯の奥行きを通過した瞬間に真上の蛍光灯が「パチッ！」と切れる（暗転中＆無音タメ区間は抑止）
+        if (canFireBurnout) {
+            const entities = sc.entities;
+            for (let i = 0; i < entities.length; i++) {
+                const ent = entities[i];
+                if (!ent.spawned || ent.entered || !ent.isMonster) continue;
+                for (let lampIdx = 3; lampIdx >= 0; lampIdx--) {
+                    if (!burned[lampIdx] && ent.depth <= LAMP_DEPTHS[lampIdx]) {
+                        burned[lampIdx] = true;
+                        states[lampIdx] = 0;
+                        audioEngine.playLampBurnout(0);
+                        // 手前（最後）の蛍光灯消灯の +0.06s 後に静寂沈み込み音を発火
+                        if (lampIdx === 0) {
+                            audioHorror.playSubSilenceDrop(0.06);
+                        }
                     }
                 }
             }
         }
     }
 
-    // 点灯率に連動した蛍光灯バラスト環境ハムの滑らか更新（全消灯・暗転時は無音へ）
+    // 点灯率に連動した蛍光灯バラスト環境ハムの滑らか更新（全消灯・暗転時は必ず無音へ）
     const nextHum = computeLampHumLevel();
     if (Math.abs(nextHum - lastSentLampHumLevel) >= 0.03) {
         lastSentLampHumLevel = nextHum;
@@ -712,6 +723,8 @@ function updateFarKnock(sc) {
  * @param {number} dt
  */
 function updateDoorFeints(sc, dt) {
+    if (directorPacing.isAmbushBlackout(sc)) return;
+
     const feints = sc.doorFeints;
     if (!feints || feints.length === 0) return;
 
@@ -771,8 +784,13 @@ function updateDoorFeints(sc, dt) {
  * @param {number} dt 固定ステップ秒(1/60)
  */
 function updateEntities(sc, dt) {
+    // 乗り遅れ暗転中(0.62s)は全移動・落下・予兆音・足音・2体目連打＆爪擦れを一括凍結
+    if (directorPacing.isAmbushBlackout(sc)) return;
+
     const entities = sc.entities;
     let closestMonsterDist = 99;
+    const isCueMuted = directorPacing.isAmbushCueMuted(sc);
+    const isSilenceHold = directorPacing.isAmbushSilenceHold(sc);
 
     // 扉が「閉まりつつある途中(0.42未満)」または「完全閉鎖直後」は鉄壁ガード成立
     const isDoorBlocking =
@@ -971,7 +989,8 @@ function updateEntities(sc, dt) {
         }
 
         // 化け物固有の予兆サウンド（白い帽子：ポ…ポ…／渦顔・顔裂け：空間歪みうなり／リアル怪物：監視カメラ低周波気配音／布フード：布擦れ＆湿った吐息）
-        if (ent.depth > 0.08 && ent.depth < 0.96) {
+        // ※乗り遅れ襲撃の予兆ミュート区間(0.25s〜)は新規発火を抑止し、余韻が無音のタメへはみ出すのを根絶
+        if (!isCueMuted && ent.depth > 0.08 && ent.depth < 0.96) {
             if (ent.kind === ENTITY_KIND.HAT_WOMAN) {
                 ent.cueTimer -= dt;
                 if (ent.cueTimer <= 0) {
@@ -1002,7 +1021,7 @@ function updateEntities(sc, dt) {
             }
         }
 
-        // 足音生成（左右ステレオパン付き・到着直後 0.32s 静寂保護・sprinter専用連続ダッシュ足音・無音系除外）
+        // 足音生成（左右ステレオパン付き・到着直後 0.32s 静寂保護・無音のタメ区間 0.70s〜0.95s 抑止・sprinter専用連続ダッシュ足音・無音系除外）
         let stepRate = 7.5;
         if (ent.kind === ENTITY_KIND.SPRINTER) {
             stepRate = 14.5;
@@ -1014,6 +1033,7 @@ function updateEntities(sc, dt) {
 
         ent.stepAccum += dt * ent.speed * stepRate;
         if (
+            !isSilenceHold &&
             !directorPacing.shouldSuppressArrivalFootstep(ent) &&
             ent.stepAccum >= 1.0 &&
             ent.depth > 0.08 &&
