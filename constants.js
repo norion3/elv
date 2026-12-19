@@ -1,9 +1,11 @@
 /**
  * constants.js
- * @version v25.0 (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 1)
+ * @version v26.0 (Overtake Monsters, Women Duo & Pacing Optimization - Phase 1)
  * @changes
- *   - [v25.0] キャッシュバージョン MODULE_VER を '25' へ更新
- *   - [v25.0] 既存14種＋#21を削らず消灯階2パターン（何も起きない階／上壁・脇ドア飛び出し階）を両方必須収録するため、GAME_CONFIG.FLOOR_NUMBERS を全22停車階 → 全23停車階(48F〜2F・途中階すべて2〜3階差・1階差ゼロ)へ拡張（案B採用により LAMP_PATTERN は現行 SEQUENTIAL_OUT を維持・無変更）
+ *   - [v26.0] キャッシュバージョン MODULE_VER を '26' へ更新
+ *   - [v25.0] (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '25' へ更新
+ *            - 既存14種＋#21を削らず消灯階2パターン（何も起きない階／上壁・脇ドア飛び出し階）を両方必須収録するため、GAME_CONFIG.FLOOR_NUMBERS を全22停車階 → 全23停車階(48F〜2F・途中階すべて2〜3階差・1階差ゼロ)へ拡張（案B採用により LAMP_PATTERN は現行 SEQUENTIAL_OUT を維持・無変更）
  *   - [v24.0] (RealBreaker Rush Speed & Phase-Synced Motion - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '24' へ更新
  *   - [v23.0] (Empty Floor Random Breaker & RealBreaker Horror Face - Phase 1)
@@ -80,7 +82,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '25';
+export const MODULE_VER = '26';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;
