@@ -1,8 +1,10 @@
 /**
  * simulation.js
- * @version v27.0 (Lower Floor Polish, RealBreaker Speed & Mimic Timing - Phase 3)
+ * @version v28.0 (Audio Impact Polish & Clear List Scroll Lock - Phase 6)
  * @changes
- *   - [v27.0] 壁破り怪物(REAL_BREAKER)の速度引き上げ(speed: 0.40 → 0.50)へ位相同期・軌道補正する3定数のみ更新：横ドア合流係数 laneMergeRate を 5.5 → 6.5、歩行アニメ角速度 phaseRate を 11.6 → 13.5（4.297歩/秒・足音との誤差0.07%）、足音テンポ stepRate を 9.2 → 8.6（4.30歩/秒・1歩0.233s）（その他すべての進行・判定・音響ロジックは完全無変更）
+ *   - [v28.0] updateEntities() 内の壁破り怪物(REAL_BREAKER)関連の3行のみ更新：破断時シェイクを shakeTime 0.26 → 0.34 / shakeMagnitude 7.5 → 10.0 へ引き上げ（OPEN中の「閉」ボタン操作保護のため triggerViewportShake() は非呼び出し・通常ガラス激突 11 未満の階層を維持）、および上壁破り着地時 playDropThud() の proximity 下限を 0.30 → 0.55 へ補正（DROP_LURKER およびその他すべての進行・判定・音響ロジックは完全無変更）
+ *   - [v27.0] (Lower Floor Polish, RealBreaker Speed & Mimic Timing - Phase 3)
+ *            - 壁破り怪物(REAL_BREAKER)の速度引き上げ(speed: 0.40 → 0.50)へ位相同期・軌道補正する3定数のみ更新：横ドア合流係数 laneMergeRate を 5.5 → 6.5、歩行アニメ角速度 phaseRate を 11.6 → 13.5（4.297歩/秒・足音との誤差0.07%）、足音テンポ stepRate を 9.2 → 8.6（4.30歩/秒・1歩0.233s）（その他すべての進行・判定・音響ロジックは完全無変更）
  *   - [v25.0] (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 3)
  *            - 案B採用により照明・電灯制御は現行 SEQUENTIAL_OUT のまま完全無変更とし、全23停車階化(FLOOR_NUMBERS拡張)に伴い移動中鉄索軋み音 shouldPlayCableGroanThisMove の発火条件を floorDiff >= 3 → floorDiff >= 2 へ同期（2階差移動 0.84s でも到着ベル 80ms 前に軋み音完了・節目 idx 5/9/14/18 の4回鳴動を完全維持／その他すべての進行・判定・音響ロジックは完全無変更）
  *   - [v24.0] (RealBreaker Rush Speed & Phase-Synced Motion - Phase 4)
@@ -900,8 +902,8 @@ function updateEntities(sc, dt) {
                         ? calcPanFromDoor(ent.source)
                         : calcPanFromLane(ent.lane);
                     audioExtra.playWallBreach(ent.breachType || 'door', breachPan, 0);
-                    worldState.shakeTime = Math.max(worldState.shakeTime, 0.26);
-                    worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 7.5);
+                    worldState.shakeTime = Math.max(worldState.shakeTime, 0.34);
+                    worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 10.0);
                 } else if (ent.kind === ENTITY_KIND.DROP_LURKER) {
                     ent.dropPhase = 'cling';
                     ent.dropTimer = 0;
@@ -977,7 +979,7 @@ function updateEntities(sc, dt) {
                     ent.breachPhase = 'chase';
                     ent.breachTimer = 0;
                     ent.breachYRatio = 1;
-                    audioExtra.playDropThud(clamp(1 - ent.depth, 0.30, 1), 0, pan);
+                    audioExtra.playDropThud(clamp(1 - ent.depth, 0.55, 1), 0, pan);
                     worldState.shakeTime = Math.max(worldState.shakeTime, 0.22);
                     worldState.shakeMagnitude = Math.max(worldState.shakeMagnitude, 6.5);
                 }

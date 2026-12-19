@@ -1,10 +1,12 @@
 /**
  * audio_ambush.js
- * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 3)
+ * @version v28.0 (Audio Impact Polish & Clear List Scroll Lock - Phase 5)
  * @changes
- *   - [v22.0] 暗転中 playAmbushBlackoutAndFate() の襲撃開始を +0.07s → +0.12s へ分離（停電スパーク 0.00〜0.085s 後に 35ms の漆黒の間を確保）し、単一フィルタ風音だった dragNoise を「二重フォーマント息詰まり掠れ声(BP 680→420Hz / 1320→820Hz・口塞ぎ急減衰エンベロープ)＋極薄暗闇不協和うなり(76/80.5Hz, LPF 180Hz, gain: 0.055)」へ刷新（0.48s 完全終了 → 以降 240ms の完全漆黒無音の溜めへ接続）
- *   - [v22.0] 既存3種の点灯リビール音へホラー要素を補強：CRAWLER に湿った二重フォーマント獣喉鳴り、SPRINTER に冷たく引き攣る不協和うなり(148/157Hz, LPF 320→170Hz, gain: 0.13)、CEILING に 0.00s 乾いた天井板木質クラック(BP 1180Hz, 45ms)を追加
- *   - [v22.0] 15種目 ENTITY_KIND.REAL_BREAKER 専用のホラー点灯リビール音 playRevealRealBreaker() を追加しディスパッチャへ登録（怪獣咆哮ゼロ：最強ガラス激突 → +45ms コンクリート粉塵3打＋巨体の重く湿った二重フォーマント吐息＋低い鉄骨不協和うなり 74/78.5Hz・凝視終了前に完全減衰／その他11種は完全無変更）
+ *   - [v28.0] AMBUSH_SOUND_RECIPES の数値7箇所のみ補強（blackoutAndFate: bodyGain 0.18 → 0.23 / thudGain 0.16 → 0.20 / gaspF1Gain 0.125 → 0.145 / gaspF2Gain 0.075 → 0.088［終了時刻 0.48s ＆ 240ms漆黒無音は完全維持］、bangBase: bodyGain 0.36 → 0.40 / overGain 0.16 → 0.18 / crackGain 0.28 → 0.30［SPRINTER等の倍率超過防止・その他全関数・全15種リビール音・ディスパッチャは完全無変更］）
+ *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 3)
+ *            - 暗転中 playAmbushBlackoutAndFate() の襲撃開始を +0.07s → +0.12s へ分離（停電スパーク 0.00〜0.085s 後に 35ms の漆黒の間を確保）し、単一フィルタ風音だった dragNoise を「二重フォーマント息詰まり掠れ声(BP 680→420Hz / 1320→820Hz・口塞ぎ急減衰エンベロープ)＋極薄暗闇不協和うなり(76/80.5Hz, LPF 180Hz, gain: 0.055)」へ刷新（0.48s 完全終了 → 以降 240ms の完全漆黒無音の溜めへ接続）
+ *            - 既存3種の点灯リビール音へホラー要素を補強：CRAWLER に湿った二重フォーマント獣喉鳴り、SPRINTER に冷たく引き攣る不協和うなり(148/157Hz, LPF 320→170Hz, gain: 0.13)、CEILING に 0.00s 乾いた天井板木質クラック(BP 1180Hz, 45ms)を追加
+ *            - 15種目 ENTITY_KIND.REAL_BREAKER 専用のホラー点灯リビール音 playRevealRealBreaker() を追加しディスパッチャへ登録（怪獣咆哮ゼロ：最強ガラス激突 → +45ms コンクリート粉塵3打＋巨体の重く湿った二重フォーマント吐息＋低い鉄骨不協和うなり 74/78.5Hz・凝視終了前に完全減衰／その他11種は完全無変更）
  *   - [v20.0] (Ambush Audio, Shoulder Chase Visibility & Blackout Silence Polish - Phase 2)
  *            - 動画(00:20)で確認された playRevealGhost() の電子音化を根絶するため、純音サイン波(2150Hz)を完全撤廃し、冷たい風切り狭帯域ノイズ(BP 1720→1340Hz, Q: 4.2, gain: 0.095, 65ms緩立上がり)＋低い怨念不協和うなり(102/108.5Hz, LPF 340→175Hz)＋湿った冷気風圧(BP 580→280Hz)の3層へ刷新
  *            - playRevealRealWomanMimic() の2連掠れ笑いノイズを主役へ強調(gain: 0.22 / 0.19)し、背後の不協和うなりを低い擦弦帯域(294/311Hz, LPF 720→280Hz, gain: 0.12)へ補正してシンセ和音感を払拭
@@ -59,11 +61,11 @@ export const AMBUSH_SOUND_RECIPES = Object.freeze({
         fateLowpassHz: 420,
         bodyStartHz: 118,
         bodyEndHz: 44,
-        bodyGain: 0.18,
+        bodyGain: 0.23,
         bodyDur: 0.24,
         thudNoiseHz: 280,
         thudQ: 1.5,
-        thudGain: 0.16,
+        thudGain: 0.20,
         thudDur: 0.15,
 
         darkDroneHz1: 76,
@@ -76,11 +78,11 @@ export const AMBUSH_SOUND_RECIPES = Object.freeze({
         gaspF1StartHz: 680,
         gaspF1EndHz: 420,
         gaspF1Q: 3.8,
-        gaspF1Gain: 0.125,
+        gaspF1Gain: 0.145,
         gaspF2StartHz: 1320,
         gaspF2EndHz: 820,
         gaspF2Q: 4.0,
-        gaspF2Gain: 0.075,
+        gaspF2Gain: 0.088,
         gaspDur: 0.32
     }),
 
@@ -89,17 +91,17 @@ export const AMBUSH_SOUND_RECIPES = Object.freeze({
         signatureDelaySec: 0.045,
         bodyStartHz: 134,
         bodyEndHz: 50,
-        bodyGain: 0.36,
+        bodyGain: 0.40,
         bodyDur: 0.30,
         overStartHz: 198,
         overEndHz: 78,
         overLpHz: 580,
-        overGain: 0.16,
+        overGain: 0.18,
         overDur: 0.18,
         crackStartHz: 2050,
         crackEndHz: 620,
         crackQ: 2.2,
-        crackGain: 0.28,
+        crackGain: 0.30,
         crackDur: 0.24
     })
 });

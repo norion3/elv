@@ -1,8 +1,10 @@
 /**
  * input.js
- * @version v3.0 (Real-Device Polish & Central Cache Buster - Phase 10)
+ * @version v28.0 (Audio Impact Polish & Clear List Scroll Lock - Phase 7)
  * @changes
- *   - [v3.0] constants.js / world_state.js / audio.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化（入力・安全タップ・音響復帰ロジックは無変更）
+ *   - [v28.0] クリア後リスト(.allow-scroll)がスクロール不要な件数のときにドラッグすると画面全体が上下する iOS WebView 問題を解消：touchstart(capture)で実際に縦スクロール可能な .allow-scroll 要素(scrollHeight > clientHeight + 1・Retina 端数 ±1px 吸収・Text ノード安全対応)を 1 回だけキャッシュし、touchmove(passive: false)で input/textarea 以外は「2本指以上」「スクロール不能(activeScrollEl === null)」「端＋同方向ドラッグ(上端で下ドラッグ / 下端で上ドラッグ)」時に e.preventDefault() を実行（スクロール可能時の初回微小ブレ |dy| < 0.5 は素通しして縦スクロール誤ロックを防止・touchend/touchcancel および resetInputState() でキャッシュ安全解放／その他のマスク・bindSafeTap・bindInstantCloseButton・音響復帰フックは完全無変更）
+ *   - [v3.0] (Real-Device Polish & Central Cache Buster - Phase 10)
+ *            - constants.js / world_state.js / audio.js の参照を import.meta.url クエリ自動伝播(_Q + Promise.all)へ移行し、今後の手動 ?v= 更新を永久に不要化（入力・安全タップ・音響復帰ロジックは無変更）
  *   - [v2.0] (5-Axis Horror Expansion - Phase 10)
  *            - 全モジュール統一キャッシュバスターに伴い constants.js / world_state.js / audio.js の参照を ?v=2 へ更新
  *   - [v1.0] (Initial Modular Architecture - Phase 10)
@@ -34,6 +36,11 @@ let lastTouchWallMs = -10000;
 
 /** 300msダブルタップ拡大抑止用の最終touchend時刻 */
 let lastDoubleTapEndMs = 0;
+
+/** スクロール可能(.allow-scroll)タッチ追跡状態（touchstart時に1回だけ解決・touchmoveでの再計算ゼロ） */
+let activeScrollEl = null;
+let activeScrollTouchId = null;
+let lastScrollTouchY = 0;
 
 /** 登録済みボタン群の安全キャンセル関数一覧（resetInputStateで一括リセット） */
 const registeredInputResetters = [];
@@ -103,6 +110,34 @@ function isEventInsideTextInput(e) {
 }
 
 /**
+ * タッチ開始地点の祖先から実際に縦スクロール可能な .allow-scroll 要素を1回だけ取得する
+ * - scrollHeight <= clientHeight + 1（Retina サブピクセル端数吸収）はスクロール不可として除外
+ * @param {EventTarget|null} rawTarget
+ * @returns {HTMLElement|null}
+ */
+function findScrollableAllowContainer(rawTarget) {
+    const el = (rawTarget && rawTarget.nodeType === 3) ? rawTarget.parentElement : rawTarget;
+    if (!el || typeof el.closest !== 'function') return null;
+    let cur = el.closest('.allow-scroll');
+    while (cur) {
+        if (cur.scrollHeight > cur.clientHeight + 1) {
+            return cur;
+        }
+        cur = cur.parentElement ? cur.parentElement.closest('.allow-scroll') : null;
+    }
+    return null;
+}
+
+/**
+ * スクロール可能要素のタッチ追跡キャッシュを初期化する
+ */
+function resetScrollTouchState() {
+    activeScrollEl = null;
+    activeScrollTouchId = null;
+    lastScrollTouchY = 0;
+}
+
+/**
  * ============================================================================
  * 1. iPhone不要機能の完全マスク ＆ 画面復帰時2段キャプチャ音響復旧フック
  * ============================================================================
@@ -130,13 +165,33 @@ function bindGlobalMasksAndAudioRecovery() {
         }
     });
 
-    // ログ一覧(.allow-scroll)およびテキスト入力欄以外のスワイプ・ラバーバンドバウンス抑止
+    // ログ一覧(.allow-scroll)のスクロール可能方向およびテキスト入力欄以外のスワイプ・ラバーバンドバウンス抑止
     document.addEventListener('touchmove', (e) => {
-        const target = e.target;
-        const allowed = target && typeof target.closest === 'function' &&
-            Boolean(target.closest('.allow-scroll, input, textarea'));
-        if (!allowed && e.cancelable) {
-            e.preventDefault();
+        if (isEventInsideTextInput(e)) return;
+
+        // 2本指以上のピンチやスクロール可能な .allow-scroll 外（少件数リスト含む）は即遮断
+        if (!e.touches || e.touches.length !== 1 || !activeScrollEl) {
+            if (e.cancelable) e.preventDefault();
+            return;
+        }
+
+        const touch = findTouchById(e.touches, activeScrollTouchId);
+        if (!touch || activeScrollEl.scrollHeight <= activeScrollEl.clientHeight + 1) {
+            resetScrollTouchState();
+            if (e.cancelable) e.preventDefault();
+            return;
+        }
+
+        const curY = touch.clientY;
+        const dy = curY - lastScrollTouchY;
+        // スクロール可能リスト上の初回微小ブレによる縦スクロール誤ロックを防止（累積させて判定）
+        if (Math.abs(dy) < 0.5) return;
+        lastScrollTouchY = curY;
+
+        const atTop = activeScrollEl.scrollTop <= 0;
+        const atBottom = (activeScrollEl.scrollTop + activeScrollEl.clientHeight) >= (activeScrollEl.scrollHeight - 1);
+        if ((dy > 0 && atTop) || (dy < 0 && atBottom)) {
+            if (e.cancelable) e.preventDefault();
         }
     }, { passive: false });
 
@@ -161,6 +216,19 @@ function bindGlobalMasksAndAudioRecovery() {
     // ------------------------------------------------------------------------
     document.addEventListener('touchstart', (e) => {
         lastTouchWallMs = performance.now();
+        if (e.touches && e.touches.length === 1) {
+            const touch = e.touches[0];
+            const scrollEl = findScrollableAllowContainer(e.target);
+            if (scrollEl) {
+                activeScrollEl = scrollEl;
+                activeScrollTouchId = touch.identifier;
+                lastScrollTouchY = touch.clientY;
+            } else {
+                resetScrollTouchState();
+            }
+        } else {
+            resetScrollTouchState();
+        }
         audioEngine.handleFirstGestureStart(isEventInsideSoundButton(e));
     }, { capture: true, passive: true });
 
@@ -170,7 +238,16 @@ function bindGlobalMasksAndAudioRecovery() {
     }, { capture: true, passive: true });
 
     document.addEventListener('touchend', (e) => {
+        if (activeScrollTouchId !== null && !hasTouchWithId(e.touches, activeScrollTouchId)) {
+            resetScrollTouchState();
+        }
         audioEngine.handleFirstGestureEnd(isEventInsideSoundButton(e));
+    }, { capture: true, passive: true });
+
+    document.addEventListener('touchcancel', (e) => {
+        if (activeScrollTouchId !== null && !hasTouchWithId(e.touches, activeScrollTouchId)) {
+            resetScrollTouchState();
+        }
     }, { capture: true, passive: true });
 
     document.addEventListener('click', (e) => {
@@ -452,6 +529,7 @@ function bindInstantCloseButton(el, onCloseDoor) {
  * ============================================================================
  */
 export function resetInputState() {
+    resetScrollTouchState();
     for (let i = 0; i < registeredInputResetters.length; i++) {
         const fn = registeredInputResetters[i];
         if (typeof fn === 'function') {

@@ -1,8 +1,10 @@
 /**
  * constants.js
- * @version v27.0 (Lower Floor Polish, RealBreaker Speed & Mimic Timing - Phase 1)
+ * @version v28.0 (Audio Impact Polish & Clear List Scroll Lock - Phase 1)
  * @changes
- *   - [v27.0] キャッシュバージョン MODULE_VER を '27' へ更新
+ *   - [v28.0] キャッシュバージョン MODULE_VER を '28' へ更新
+ *   - [v27.0] (Lower Floor Polish, RealBreaker Speed & Mimic Timing - Phase 1)
+ *            - キャッシュバージョン MODULE_VER を '27' へ更新
  *   - [v26.0] (Overtake Monsters, Women Duo & Pacing Optimization - Phase 1)
  *            - キャッシュバージョン MODULE_VER を '26' へ更新
  *   - [v25.0] (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 1)
@@ -84,7 +86,7 @@
 export const ASSET_BASE_URL = 'https://norion3.github.io/elv/';
 
 /** 全ESModule間で統一するキャッシュバスター番号（更新時は全ファイル一括で同一値へ変更） */
-export const MODULE_VER = '27';
+export const MODULE_VER = '28';
 
 /** デバッグ機能3層遮断フラグ（本番時は必ず false） */
 export const ENABLE_DEBUG_TOOLS = false;

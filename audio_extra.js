@@ -1,10 +1,13 @@
 /**
  * audio_extra.js
- * @version v22.0 (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 2)
+ * @version v28.0 (Audio Impact Polish & Clear List Scroll Lock - Phase 4)
  * @changes
- *   - [v22.0] 5体目のリアル怪物(realBreaker: 壁を破る異質な化け物)専用のホラー破断音 playWallBreach(breachType, pan, delaySec) を追加し audioExtra へ公開（爆発感ゼロの2連破断クラック＋現実音圧の質量衝撃＋瓦礫散乱フォーリー＋極低不協和うなり／上壁破り upperWall 時は 0.32s 以内収束で +0.36s 着地音 playDropThud と完全非衝突）
- *   - [v22.0] リアル壁破り怪物専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_WALL_CRUSH(cutDur: 0.95s／コンクリート＆鉄骨破砕ノイズ＋極重低音インパクト＋低不協和ドローン＋瓦礫＆監視カメラ砂嵐→無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
- *   - [v22.0] 全音響横断監査に基づき playRealWomanMorph() の不協和うなりを高い 587/615Hz から低い擦弦帯域(311/330Hz・LPF 820→320Hz・gain: 0.14)へ統一補正しシンセ感を払拭（その他すべての既存音種・ジャンプスケア音は完全無変更）
+ *   - [v28.0] playWallBreach() および EXTRA_SOUND_RECIPES.wallBreach を6レイヤー最適化版へ刷新（中央 sfxBus 重低音ボディ 0.40/0.42 ＋ iPhone 向け square 倍音 0.19/0.20 ＋ 低域空気圧 0.24/0.26 ＋ パン短破断アタック 0.28/0.30 ＋ 時間差・素材別破壊［横ドア：木板裂断2連・枠破砕・鉄枠軋み／上壁：亀裂3連・コンク崩落］＋ 5〜6連瓦礫崩落フォーリー［door: 0.510s終了／upperWall: 0.587s終了・後半高域帯域分離］＋ ホラー低不協和うなり／全アタック 2ms 立ち上がりでプチッ音防止・ローカル完了カウンタ remainingPanSources により panner を安全解放）
+ *   - [v28.0] JUMPSCARE_STYLE.REAL_WALL_CRUSH に iPhone スピーカー向け square 倍音（210→66Hz / LPF 560Hz / gain 0.18 / 0.26s・2ms立上がり）を追加し、刷新後の壁破壊音との迫力序列を維持（その他すべての既存音種・ジャンプスケア音・クールダウン・自己登録は完全無変更）
+ *   - [v22.0] (Wall-Breaker Monster, Unbiased Random & Audio Polish - Phase 2)
+ *            - 5体目のリアル怪物(realBreaker: 壁を破る異質な化け物)専用のホラー破断音 playWallBreach(breachType, pan, delaySec) を追加し audioExtra へ公開（爆発感ゼロの2連破断クラック＋現実音圧の質量衝撃＋瓦礫散乱フォーリー＋極低不協和うなり／上壁破り upperWall 時は 0.32s 以内収束で +0.36s 着地音 playDropThud と完全非衝突）
+ *            - リアル壁破り怪物専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_WALL_CRUSH(cutDur: 0.95s／コンクリート＆鉄骨破砕ノイズ＋極重低音インパクト＋低不協和ドローン＋瓦礫＆監視カメラ砂嵐→無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
+ *            - 全音響横断監査に基づき playRealWomanMorph() の不協和うなりを高い 587/615Hz から低い擦弦帯域(311/330Hz・LPF 820→320Hz・gain: 0.14)へ統一補正しシンセ感を払拭（その他すべての既存音種・ジャンプスケア音は完全無変更）
  *   - [v10.0] (Real Woman & Real Woman Mimic Pair - Phase 2)
  *            - リアル女性擬態(realWomanMimic: 女性に化けた異質な化け物)専用の変貌音 playRealWomanMorph(delaySec, pan) を追加し audioExtra へ公開（引き攣った高めの掠れ息＋口が横に裂ける湿ったノイズ＋不協和ストリングス風うなり・単独再生・ステレオ定位・主役ダッキング対応）
  *            - リアル女性擬態専用のジャンプスケア音 JUMPSCARE_STYLE.REAL_WOMAN_SMILE(cutDur: 0.96s／引き攣った掠れ笑い風ノイズ＋耳鳴り高音＋不協和うなり＋監視カメラ砂嵐→無音カット)を追加し audioEngine.registerExtraJumpscareHandler() へ自己登録
@@ -189,46 +192,105 @@ export const EXTRA_SOUND_RECIPES = Object.freeze({
         stringDur: 0.54
     }),
 
-    /** 5体目のリアル怪物(realBreaker)専用の壁・扉破断ホラー音（爆発感ゼロ・上壁時は0.32s以内収束） */
+    /** 5体目のリアル怪物(realBreaker)専用の壁・扉破断ホラー音（6レイヤー最適化・中央重低音＋定位破壊＆5〜6連瓦礫） */
     wallBreach: Object.freeze({
-        crack1Hz: 1260,
-        crack1Q: 2.1,
-        crack1Gain: 0.26,
-        crack1Dur: 0.055,
-        crack2DelaySec: 0.055,
-        crack2Hz: 880,
-        crack2Q: 1.9,
-        crack2Gain: 0.28,
-        crack2Dur: 0.070,
-        impactDelaySec: 0.065,
-        bodyStartHz: 112,
-        bodyEndHz: 40,
-        bodyGain: 0.30,
-        bodyDurDoor: 0.28,
-        bodyDurUpper: 0.23,
-        crushDoorStartHz: 680,
-        crushDoorEndHz: 260,
+        attackSec: 0.002,
+        duckDurDoor: 0.36,
+        duckDurUpper: 0.28,
+
+        /** L1：0.00s 重低音ボディ（中央 sfxBus） */
+        bodyDoorStartHz: 138,
+        bodyDoorEndHz: 40,
+        bodyDoorGain: 0.40,
+        bodyDoorDur: 0.32,
+        bodyUpperStartHz: 128,
+        bodyUpperEndHz: 36,
+        bodyUpperGain: 0.42,
+        bodyUpperDur: 0.26,
+
+        /** L2：0.00s 倍音アタック（中央 sfxBus・iPhoneスピーカー向け） */
+        overDoorStartHz: 206,
+        overDoorEndHz: 70,
+        overDoorLpHz: 560,
+        overDoorGain: 0.19,
+        overDoorDur: 0.18,
+        overUpperStartHz: 192,
+        overUpperEndHz: 64,
+        overUpperLpHz: 500,
+        overUpperGain: 0.20,
+        overUpperDur: 0.16,
+
+        /** L3a：0.00s 低域空気圧ノイズ（中央 sfxBus） */
+        airDoorLpHz: 240,
+        airDoorGain: 0.24,
+        airDoorDur: 0.22,
+        airUpperLpHz: 220,
+        airUpperGain: 0.26,
+        airUpperDur: 0.20,
+
+        /** L3b：0.00s 短破断アタックノイズ（パン定位） */
+        burstDoorHz: 1100,
+        burstDoorGain: 0.28,
+        burstUpperHz: 980,
+        burstUpperGain: 0.30,
+        burstQ: 0.65,
+        burstDur: 0.075,
+
+        /** L4：時間差・素材別破壊（パン定位） */
+        cracksDoor: Object.freeze([
+            Object.freeze({ delay: 0.028, hz: 1380, q: 2.0, gain: 0.25, dur: 0.052 }),
+            Object.freeze({ delay: 0.068, hz: 920, q: 1.8, gain: 0.24, dur: 0.062 })
+        ]),
+        crushDoorDelaySec: 0.015,
+        crushDoorStartHz: 760,
+        crushDoorEndHz: 280,
+        crushDoorQ: 1.0,
+        crushDoorGain: 0.22,
+        crushDoorDur: 0.20,
+        clangDoorDelaySec: 0.048,
+        clangDoorStartHz: 1720,
+        clangDoorEndHz: 1320,
+        clangDoorQ: 3.0,
+        clangDoorGain: 0.14,
+        clangDoorDur: 0.14,
+
+        cracksUpper: Object.freeze([
+            Object.freeze({ delay: 0.026, hz: 1260, q: 2.0, gain: 0.25, dur: 0.052 }),
+            Object.freeze({ delay: 0.062, hz: 840, q: 1.8, gain: 0.24, dur: 0.058 }),
+            Object.freeze({ delay: 0.102, hz: 1540, q: 2.1, gain: 0.20, dur: 0.052 })
+        ]),
+        crushUpperDelaySec: 0.018,
         crushUpperStartHz: 520,
-        crushUpperEndHz: 210,
-        crushQ: 1.5,
-        crushGain: 0.24,
-        crushDurDoor: 0.22,
-        crushDurUpper: 0.19,
-        debrisDoorDelays: Object.freeze([0.13, 0.22, 0.33]),
-        debrisUpperDelays: Object.freeze([0.12, 0.19, 0.25]),
-        debrisHz: Object.freeze([1480, 1120, 860]),
+        crushUpperEndHz: 185,
+        crushUpperQ: 0.9,
+        crushUpperGain: 0.24,
+        crushUpperDur: 0.19,
+
+        /** L5：瓦礫崩落フォーリー（パン定位・door: 5連 / upperWall: 6連） */
+        debrisDoorDelays: Object.freeze([0.115, 0.175, 0.245, 0.340, 0.455]),
+        debrisDoorHz: Object.freeze([1320, 960, 1680, 740, 1180]),
+        debrisDoorGains: Object.freeze([0.16, 0.14, 0.115, 0.09, 0.07]),
+        debrisDoorDur: 0.055,
+
+        debrisUpperDelays: Object.freeze([0.105, 0.165, 0.230, 0.330, 0.425, 0.535]),
+        debrisUpperHz: Object.freeze([680, 1180, 920, 1520, 1140, 1780]),
+        debrisUpperGains: Object.freeze([0.17, 0.15, 0.125, 0.10, 0.08, 0.06]),
+        debrisUpperDur: 0.052,
         debrisQ: 2.4,
-        debrisGain: 0.115,
-        debrisDurDoor: 0.055,
-        debrisDurUpper: 0.045,
+
+        /** L6：ホラー低不協和うなり（パン定位） */
         droneDelaySec: 0.05,
-        droneHz1: 72,
-        droneHz2: 76.5,
-        droneLpStartHz: 220,
-        droneLpEndHz: 130,
-        droneGain: 0.14,
-        droneDurDoor: 0.41,
-        droneDurUpper: 0.26
+        droneDoorHz1: 68,
+        droneDoorHz2: 72.5,
+        droneDoorLpStartHz: 220,
+        droneDoorLpEndHz: 120,
+        droneDoorDur: 0.41,
+        droneUpperHz1: 64,
+        droneUpperHz2: 68.5,
+        droneUpperLpStartHz: 200,
+        droneUpperLpEndHz: 115,
+        droneUpperDur: 0.26,
+        droneGain: 0.14
     }),
 
     /** 新ジャンプスケア系統7：天井崩落落下型(dropLurker) */
@@ -361,6 +423,11 @@ export const EXTRA_SOUND_RECIPES = Object.freeze({
         impactBodyEndHz: 36,
         impactBodyGain: 0.46,
         impactBodyDur: 0.46,
+        overStartHz: 210,
+        overEndHz: 66,
+        overLpHz: 560,
+        overGain: 0.18,
+        overDur: 0.26,
         droneDelaySec: 0.04,
         droneHz1: 68,
         droneHz2: 73.5,
@@ -1128,10 +1195,13 @@ export function playRealWomanMorph(delaySec = 0, pan = 0) {
  */
 
 /**
- * 扉や上壁・天井を内側から突き破る生々しいホラー破断音（爆発感ゼロ）
- * - 0.00s：2連破断クラック（「ミシッ…バキィッ！」）
- * - +0.065s：現実音圧（0.30 < glassImpact 0.44）の質量破断衝撃＋破砕ノイズ
- * - 瓦礫散乱フォーリー（3打）＋極低不協和うなり（upperWall時は 0.32s 以内収束で +0.36s 着地音と完全非衝突）
+ * 扉や上壁・天井を内側から突き破る6レイヤー最適化ホラー破断音
+ * - L1〜L3a（0.00s）：中央 sfxBus へ重低音ボディ＋square倍音＋低域空気圧を出力（箱ごと揺れる重み＆びっくり感）
+ * - L3b（0.00s）：パン定位で短い破断アタックノイズ（0.075s）
+ * - L4（時間差・素材別破壊）：横ドア（木板裂断2連・枠破砕・鉄枠軋み）／上壁（亀裂3連・コンク崩落）
+ * - L5（瓦礫崩落フォーリー）：横ドア 5連（0.510s終了）／上壁 6連（0.587s終了・後半高域のみ着地音と帯域分離）
+ * - L6（ホラー低不協和うなり）：door 0.05〜0.46s／upperWall 0.05〜0.31s
+ * - panner はローカル完了カウンタ remainingPanSources で最終ノード終了時に1回だけ安全解放
  * @param {'door'|'upperWall'} [breachType='door']
  * @param {number} [pan=0]
  * @param {number} [delaySec=0]
@@ -1144,133 +1214,236 @@ export function playWallBreach(breachType = 'door', pan = 0, delaySec = 0) {
     if (nowWall - lastWallBreachWallMs < AUDIO_CONFIG.IMPACT_COOLDOWN_MS) return;
     lastWallBreachWallMs = nowWall;
 
-    const { ctx, noiseBuffer, createPanBus, triggerDucking, safeDisconnectAll, safeExpVal } = extra;
+    const { ctx, sfxBus, noiseBuffer, createPanBus, triggerDucking, safeDisconnectAll, safeExpVal } = extra;
     const r = EXTRA_SOUND_RECIPES.wallBreach;
     const isUpper = (breachType === 'upperWall');
     const t0 = ctx.currentTime + Math.max(0, delaySec);
+    const atk = r.attackSec;
 
-    triggerDucking(t0, isUpper ? 0.28 : 0.36);
+    triggerDucking(t0, isUpper ? r.duckDurUpper : r.duckDurDoor);
+
+    let panner = null;
+    let remainingPanSources = 0;
+    let pannerDisconnected = false;
+
+    const releasePannerIfDone = () => {
+        if (remainingPanSources <= 0 && panner && !pannerDisconnected) {
+            pannerDisconnected = true;
+            safeDisconnectAll([panner]);
+        }
+    };
+
+    const attachPanCleanup = (srcNode, nodes) => {
+        let cleaned = false;
+        srcNode.onended = () => {
+            if (cleaned) return;
+            cleaned = true;
+            safeDisconnectAll(nodes);
+            remainingPanSources--;
+            releasePannerIfDone();
+        };
+    };
 
     try {
-        const { dest, panner } = createPanBus(pan);
-
-        // レイヤー1：扉枠・天井ボードが耐えきれず裂ける2連破断クラック（ミシッ…バキィッ！）
-        if (noiseBuffer) {
-            const c1 = ctx.createBufferSource();
-            c1.buffer = noiseBuffer;
-            const f1 = ctx.createBiquadFilter();
-            f1.type = 'bandpass';
-            f1.frequency.setValueAtTime(r.crack1Hz, t0);
-            f1.Q.value = r.crack1Q;
-            const g1 = ctx.createGain();
-            g1.gain.setValueAtTime(safeExpVal(r.crack1Gain), t0);
-            g1.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.crack1Dur);
-            c1.connect(f1);
-            f1.connect(g1);
-            g1.connect(dest);
-            c1.onended = () => safeDisconnectAll([c1, f1, g1]);
-            c1.start(t0);
-            c1.stop(t0 + r.crack1Dur + 0.015);
-
-            const t2 = t0 + r.crack2DelaySec;
-            const c2 = ctx.createBufferSource();
-            c2.buffer = noiseBuffer;
-            const f2 = ctx.createBiquadFilter();
-            f2.type = 'bandpass';
-            f2.frequency.setValueAtTime(r.crack2Hz, t2);
-            f2.Q.value = r.crack2Q;
-            const g2 = ctx.createGain();
-            g2.gain.setValueAtTime(safeExpVal(r.crack2Gain), t2);
-            g2.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t2 + r.crack2Dur);
-            c2.connect(f2);
-            f2.connect(g2);
-            g2.connect(dest);
-            c2.onended = () => safeDisconnectAll([c2, f2, g2]);
-            c2.start(t2);
-            c2.stop(t2 + r.crack2Dur + 0.015);
-        }
-
-        // レイヤー2：現実音圧の質量破断衝撃＋破砕ノイズ（+0.065s）
-        const it = t0 + r.impactDelaySec;
-        const bodyDur = isUpper ? r.bodyDurUpper : r.bodyDurDoor;
+        // --- L1：0.00s 重低音ボディ（中央 sfxBus） ---
+        const bodyDur = isUpper ? r.bodyUpperDur : r.bodyDoorDur;
         const bodyOsc = ctx.createOscillator();
         const bodyGain = ctx.createGain();
         bodyOsc.type = 'triangle';
-        bodyOsc.frequency.setValueAtTime(r.bodyStartHz, it);
-        bodyOsc.frequency.exponentialRampToValueAtTime(r.bodyEndHz, it + bodyDur);
-        bodyGain.gain.setValueAtTime(safeExpVal(r.bodyGain), it);
-        bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, it + bodyDur);
+        bodyOsc.frequency.setValueAtTime(isUpper ? r.bodyUpperStartHz : r.bodyDoorStartHz, t0);
+        bodyOsc.frequency.exponentialRampToValueAtTime(isUpper ? r.bodyUpperEndHz : r.bodyDoorEndHz, t0 + bodyDur);
+        bodyGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+        bodyGain.gain.linearRampToValueAtTime(safeExpVal(isUpper ? r.bodyUpperGain : r.bodyDoorGain), t0 + atk);
+        bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + bodyDur);
         bodyOsc.connect(bodyGain);
-        bodyGain.connect(dest);
+        bodyGain.connect(sfxBus);
         bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain]);
-        bodyOsc.start(it);
-        bodyOsc.stop(it + bodyDur + 0.015);
+        bodyOsc.start(t0);
+        bodyOsc.stop(t0 + bodyDur + 0.015);
+
+        // --- L2：0.00s 倍音アタック（中央 sfxBus・iPhoneスピーカー向け square 波） ---
+        const overDur = isUpper ? r.overUpperDur : r.overDoorDur;
+        const overOsc = ctx.createOscillator();
+        const overLp = ctx.createBiquadFilter();
+        const overGain = ctx.createGain();
+        overOsc.type = 'square';
+        overOsc.frequency.setValueAtTime(isUpper ? r.overUpperStartHz : r.overDoorStartHz, t0);
+        overOsc.frequency.exponentialRampToValueAtTime(isUpper ? r.overUpperEndHz : r.overDoorEndHz, t0 + overDur);
+        overLp.type = 'lowpass';
+        overLp.frequency.setValueAtTime(isUpper ? r.overUpperLpHz : r.overDoorLpHz, t0);
+        overGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+        overGain.gain.linearRampToValueAtTime(safeExpVal(isUpper ? r.overUpperGain : r.overDoorGain), t0 + atk);
+        overGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + overDur);
+        overOsc.connect(overLp);
+        overLp.connect(overGain);
+        overGain.connect(sfxBus);
+        overOsc.onended = () => safeDisconnectAll([overOsc, overLp, overGain]);
+        overOsc.start(t0);
+        overOsc.stop(t0 + overDur + 0.015);
+
+        // --- L3a：0.00s 低域空気圧ノイズ（中央 sfxBus） ---
+        if (noiseBuffer) {
+            const airDur = isUpper ? r.airUpperDur : r.airDoorDur;
+            const airSrc = ctx.createBufferSource();
+            airSrc.buffer = noiseBuffer;
+            const airLp = ctx.createBiquadFilter();
+            airLp.type = 'lowpass';
+            airLp.frequency.setValueAtTime(isUpper ? r.airUpperLpHz : r.airDoorLpHz, t0);
+            const airGain = ctx.createGain();
+            airGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            airGain.gain.linearRampToValueAtTime(safeExpVal(isUpper ? r.airUpperGain : r.airDoorGain), t0 + atk);
+            airGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + airDur);
+            airSrc.connect(airLp);
+            airLp.connect(airGain);
+            airGain.connect(sfxBus);
+            airSrc.onended = () => safeDisconnectAll([airSrc, airLp, airGain]);
+            airSrc.start(t0);
+            airSrc.stop(t0 + airDur + 0.015);
+        }
+
+        // --- パン定位バス作成（L3b / L4 / L5 / L6 共用） ---
+        const panBus = createPanBus(pan);
+        const dest = panBus.dest;
+        panner = panBus.panner;
 
         if (noiseBuffer) {
-            const crushDur = isUpper ? r.crushDurUpper : r.crushDurDoor;
+            // --- L3b：0.00s 短破断アタックノイズ ---
+            const burstSrc = ctx.createBufferSource();
+            burstSrc.buffer = noiseBuffer;
+            const burstBp = ctx.createBiquadFilter();
+            burstBp.type = 'bandpass';
+            burstBp.frequency.setValueAtTime(isUpper ? r.burstUpperHz : r.burstDoorHz, t0);
+            burstBp.Q.value = r.burstQ;
+            const burstGain = ctx.createGain();
+            burstGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            burstGain.gain.linearRampToValueAtTime(safeExpVal(isUpper ? r.burstUpperGain : r.burstDoorGain), t0 + atk);
+            burstGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.burstDur);
+            burstSrc.connect(burstBp);
+            burstBp.connect(burstGain);
+            burstGain.connect(dest);
+            attachPanCleanup(burstSrc, [burstSrc, burstBp, burstGain]);
+            burstSrc.start(t0);
+            burstSrc.stop(t0 + r.burstDur + 0.015);
+            remainingPanSources++;
+
+            // --- L4：時間差・素材別破壊（裂断クラック＋破砕＋横ドアのみ鉄枠軋み） ---
+            const cracks = isUpper ? r.cracksUpper : r.cracksDoor;
+            for (let i = 0; i < cracks.length; i++) {
+                const ck = cracks[i];
+                const ct = t0 + ck.delay;
+                const cSrc = ctx.createBufferSource();
+                cSrc.buffer = noiseBuffer;
+                const cFilter = ctx.createBiquadFilter();
+                cFilter.type = 'bandpass';
+                cFilter.frequency.setValueAtTime(ck.hz, ct);
+                cFilter.Q.value = ck.q;
+                const cGain = ctx.createGain();
+                cGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, ct);
+                cGain.gain.linearRampToValueAtTime(safeExpVal(ck.gain), ct + atk);
+                cGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, ct + ck.dur);
+                cSrc.connect(cFilter);
+                cFilter.connect(cGain);
+                cGain.connect(dest);
+                attachPanCleanup(cSrc, [cSrc, cFilter, cGain]);
+                cSrc.start(ct);
+                cSrc.stop(ct + ck.dur + 0.015);
+                remainingPanSources++;
+            }
+
+            const crT = t0 + (isUpper ? r.crushUpperDelaySec : r.crushDoorDelaySec);
+            const crDur = isUpper ? r.crushUpperDur : r.crushDoorDur;
             const crSrc = ctx.createBufferSource();
             crSrc.buffer = noiseBuffer;
             const crFilter = ctx.createBiquadFilter();
             crFilter.type = 'bandpass';
-            crFilter.frequency.setValueAtTime(isUpper ? r.crushUpperStartHz : r.crushDoorStartHz, it);
+            crFilter.frequency.setValueAtTime(isUpper ? r.crushUpperStartHz : r.crushDoorStartHz, crT);
             crFilter.frequency.exponentialRampToValueAtTime(
                 isUpper ? r.crushUpperEndHz : r.crushDoorEndHz,
-                it + crushDur
+                crT + crDur
             );
-            crFilter.Q.value = r.crushQ;
+            crFilter.Q.value = isUpper ? r.crushUpperQ : r.crushDoorQ;
             const crGain = ctx.createGain();
-            crGain.gain.setValueAtTime(safeExpVal(r.crushGain), it);
-            crGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, it + crushDur);
+            crGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, crT);
+            crGain.gain.linearRampToValueAtTime(safeExpVal(isUpper ? r.crushUpperGain : r.crushDoorGain), crT + atk);
+            crGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, crT + crDur);
             crSrc.connect(crFilter);
             crFilter.connect(crGain);
             crGain.connect(dest);
-            crSrc.onended = () => safeDisconnectAll([crSrc, crFilter, crGain]);
-            crSrc.start(it);
-            crSrc.stop(it + crushDur + 0.015);
+            attachPanCleanup(crSrc, [crSrc, crFilter, crGain]);
+            crSrc.start(crT);
+            crSrc.stop(crT + crDur + 0.015);
+            remainingPanSources++;
 
-            // レイヤー3：床へパラパラ落ちる乾いた破片・瓦礫フォーリー（3打）
+            if (!isUpper) {
+                const clT = t0 + r.clangDoorDelaySec;
+                const clSrc = ctx.createBufferSource();
+                clSrc.buffer = noiseBuffer;
+                const clFilter = ctx.createBiquadFilter();
+                clFilter.type = 'bandpass';
+                clFilter.frequency.setValueAtTime(r.clangDoorStartHz, clT);
+                clFilter.frequency.exponentialRampToValueAtTime(r.clangDoorEndHz, clT + r.clangDoorDur);
+                clFilter.Q.value = r.clangDoorQ;
+                const clGain = ctx.createGain();
+                clGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, clT);
+                clGain.gain.linearRampToValueAtTime(safeExpVal(r.clangDoorGain), clT + atk);
+                clGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, clT + r.clangDoorDur);
+                clSrc.connect(clFilter);
+                clFilter.connect(clGain);
+                clGain.connect(dest);
+                attachPanCleanup(clSrc, [clSrc, clFilter, clGain]);
+                clSrc.start(clT);
+                clSrc.stop(clT + r.clangDoorDur + 0.015);
+                remainingPanSources++;
+            }
+
+            // --- L5：瓦礫崩落フォーリー（door: 5連 / upperWall: 6連） ---
             const delays = isUpper ? r.debrisUpperDelays : r.debrisDoorDelays;
-            const debDur = isUpper ? r.debrisDurUpper : r.debrisDurDoor;
+            const freqs = isUpper ? r.debrisUpperHz : r.debrisDoorHz;
+            const gains = isUpper ? r.debrisUpperGains : r.debrisDoorGains;
+            const debDur = isUpper ? r.debrisUpperDur : r.debrisDoorDur;
             for (let i = 0; i < delays.length; i++) {
                 const dt = t0 + delays[i];
                 const dSrc = ctx.createBufferSource();
                 dSrc.buffer = noiseBuffer;
                 const dFilter = ctx.createBiquadFilter();
                 dFilter.type = 'bandpass';
-                dFilter.frequency.setValueAtTime(r.debrisHz[i], dt);
+                dFilter.frequency.setValueAtTime(freqs[i], dt);
                 dFilter.Q.value = r.debrisQ;
                 const dGain = ctx.createGain();
-                const accent = 1.0 - i * 0.16;
-                dGain.gain.setValueAtTime(safeExpVal(r.debrisGain * accent), dt);
+                dGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt);
+                dGain.gain.linearRampToValueAtTime(safeExpVal(gains[i]), dt + atk);
                 dGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, dt + debDur);
                 dSrc.connect(dFilter);
                 dFilter.connect(dGain);
                 dGain.connect(dest);
-                dSrc.onended = () => safeDisconnectAll([dSrc, dFilter, dGain]);
+                attachPanCleanup(dSrc, [dSrc, dFilter, dGain]);
                 dSrc.start(dt);
                 dSrc.stop(dt + debDur + 0.012);
+                remainingPanSources++;
             }
         }
 
-        // レイヤー4：背筋が凍る極低不協和うなり（最長終了ノードで panner を解放・上壁時は 0.31s 収束）
+        // --- L6：ホラー低不協和うなり ---
         const drT = t0 + r.droneDelaySec;
-        const drDur = isUpper ? r.droneDurUpper : r.droneDurDoor;
+        const drDur = isUpper ? r.droneUpperDur : r.droneDoorDur;
+        const drHz1 = isUpper ? r.droneUpperHz1 : r.droneDoorHz1;
+        const drHz2 = isUpper ? r.droneUpperHz2 : r.droneDoorHz2;
         const dOsc1 = ctx.createOscillator();
         const dOsc2 = ctx.createOscillator();
         const dLp = ctx.createBiquadFilter();
         const dGain = ctx.createGain();
 
         dOsc1.type = 'sawtooth';
-        dOsc1.frequency.setValueAtTime(r.droneHz1, drT);
-        dOsc1.frequency.linearRampToValueAtTime(r.droneHz1 * 0.92, drT + drDur);
+        dOsc1.frequency.setValueAtTime(drHz1, drT);
+        dOsc1.frequency.linearRampToValueAtTime(drHz1 * 0.92, drT + drDur);
 
         dOsc2.type = 'triangle';
-        dOsc2.frequency.setValueAtTime(r.droneHz2, drT);
-        dOsc2.frequency.linearRampToValueAtTime(r.droneHz2 * 0.94, drT + drDur);
+        dOsc2.frequency.setValueAtTime(drHz2, drT);
+        dOsc2.frequency.linearRampToValueAtTime(drHz2 * 0.94, drT + drDur);
 
         dLp.type = 'lowpass';
-        dLp.frequency.setValueAtTime(r.droneLpStartHz, drT);
-        dLp.frequency.exponentialRampToValueAtTime(r.droneLpEndHz, drT + drDur);
+        dLp.frequency.setValueAtTime(isUpper ? r.droneUpperLpStartHz : r.droneDoorLpStartHz, drT);
+        dLp.frequency.exponentialRampToValueAtTime(isUpper ? r.droneUpperLpEndHz : r.droneDoorLpEndHz, drT + drDur);
 
         dGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, drT);
         dGain.gain.linearRampToValueAtTime(safeExpVal(r.droneGain), drT + 0.035);
@@ -1281,17 +1454,17 @@ export function playWallBreach(breachType = 'door', pan = 0, delaySec = 0) {
         dLp.connect(dGain);
         dGain.connect(dest);
 
-        let cleaned = false;
-        dOsc1.onended = () => {
-            if (cleaned) return;
-            cleaned = true;
-            safeDisconnectAll([dOsc1, dOsc2, dLp, dGain, panner]);
-        };
+        attachPanCleanup(dOsc1, [dOsc1, dOsc2, dLp, dGain]);
         dOsc1.start(drT);
-        dOsc2.start(drT);
         dOsc1.stop(drT + drDur + 0.015);
+        remainingPanSources++;
+        dOsc2.start(drT);
         dOsc2.stop(drT + drDur + 0.015);
-    } catch (_) {}
+
+        releasePannerIfDone();
+    } catch (_) {
+        releasePannerIfDone();
+    }
 }
 
 /**
@@ -1861,7 +2034,7 @@ function playJumpscareRealWomanSmile(extra, t0) {
 
 /**
  * 系統13：リアル壁破り怪物・巨体粉砕ゼロ距離襲撃＆砂嵐暗転型ジャンプスケア音（realBreaker）
- * - コンクリート＆鉄骨破砕ノイズ＋極重低音インパクト＋低不協和ドローン＋監視カメラ砂嵐 → 0.95s で急激な無音カット
+ * - コンクリート＆鉄骨破砕ノイズ＋極重低音インパクト＋square倍音補強＋低不協和ドローン＋監視カメラ砂嵐 → 0.95s で急激な無音カット
  * @param {object} extra
  * @param {number} t0
  */
@@ -1905,6 +2078,25 @@ function playJumpscareRealWallCrush(extra, t0) {
     impOsc.onended = () => safeDisconnectAll([impOsc, impGain]);
     impOsc.start(t0);
     impOsc.stop(t0 + r.impactBodyDur + 0.025);
+
+    // 2b. iPhoneスピーカー向け低域倍音補強（square 210 → 66Hz / LPF 560Hz）
+    const overOsc = ctx.createOscillator();
+    const overLp = ctx.createBiquadFilter();
+    const overGain = ctx.createGain();
+    overOsc.type = 'square';
+    overOsc.frequency.setValueAtTime(r.overStartHz, t0);
+    overOsc.frequency.exponentialRampToValueAtTime(r.overEndHz, t0 + r.overDur);
+    overLp.type = 'lowpass';
+    overLp.frequency.setValueAtTime(r.overLpHz, t0);
+    overGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+    overGain.gain.linearRampToValueAtTime(safeExpVal(r.overGain), t0 + 0.002);
+    overGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + r.overDur);
+    overOsc.connect(overLp);
+    overLp.connect(overGain);
+    overGain.connect(sfxBus);
+    overOsc.onended = () => safeDisconnectAll([overOsc, overLp, overGain]);
+    overOsc.start(t0);
+    overOsc.stop(t0 + r.overDur + 0.02);
 
     // 3. 圧迫感のある極低不協和ドローン（cutDur で急停止）
     const dt = t0 + r.droneDelaySec;

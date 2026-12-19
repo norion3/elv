@@ -1,9 +1,11 @@
 /**
  * audio.js
- * @version v18.0 (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 3)
+ * @version v28.0 (Audio Impact Polish & Clear List Scroll Lock - Phase 2)
  * @changes
- *   - [v18.0] 新規リアルフォーリー音響モジュール(audio_foley.js)を循環参照ゼロで受け入れる registerFoleyProvider(provider) を追加
- *   - [v18.0] _startElevatorHumDirect({nodes, mainGain}共有) / playDing / playDoorSlide(doorBus＆session＆finalizeSession共有) / playGlassImpact(人間ノック時) / playFootstep(スロットリング・密度減衰・パン共有) / playTransformHorror の6箇所へ安全なフォーリー委譲フックを追加（未登録時は既存音へ自動フォールバック・他の全音種・ループ・5経路復旧ロジックは完全無変更）
+ *   - [v28.0] playJumpscare() の初期3系統のみへ演出テーマに沿った控えめな個性別補強を追加（BITE: 重低音ボディ triangle 150→42Hz / gain 0.40 / 0.30s［追加ノイズなし］、RED_HAIR: 黒髪風圧ノイズ BP 1100→340Hz / gain 0.28 / 0.36s ＋ 暗衝撃 triangle 128→42Hz / gain 0.28 / 0.26s、SPIRAL_VOID: 飲み込み低音 triangle 118→38Hz / gain 0.28 / 0.34s ＋ 吸い込みノイズ BP 680→180Hz / gain 0.22 / 0.42s／他系統・全レシピ・ループ・5経路復旧ロジックは完全無変更）
+ *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 3)
+ *            - 新規リアルフォーリー音響モジュール(audio_foley.js)を循環参照ゼロで受け入れる registerFoleyProvider(provider) を追加
+ *            - _startElevatorHumDirect({nodes, mainGain}共有) / playDing / playDoorSlide(doorBus＆session＆finalizeSession共有) / playGlassImpact(人間ノック時) / playFootstep(スロットリング・密度減衰・パン共有) / playTransformHorror の6箇所へ安全なフォーリー委譲フックを追加（未登録時は既存音へ自動フォールバック・他の全音種・ループ・5経路復旧ロジックは完全無変更）
  *   - [v14.0] (Realistic Elevator Door Audio - Phase 2)
  *            - SOUND_RECIPES.doorSlide を古びた高層ビルの重厚な鉄扉向け 5 レイヤー構成へ刷新（SF高音撤廃・glassImpact の約 60% 音圧抑制・重いレール＆ローラー走行音の閉鎖瞬間急停止・古い扉駆動モーター減速・鉄扉衝突「ドスン」・ゴムパッキン＆鉄箱胴鳴り・+48ms 後の低い電磁ロック「…ガタン」、および控えめな開放音へ統一）
  *            - playDoorSlide(isOpening, delaySec = 0, durationScale = 1.0) へ後方互換の物理スケール同期引数を追加し、専用サブゲイン doorBus による 15ms クリーン上書き停止機構および最長ノード終了時の完全解放を実装
@@ -2523,7 +2525,39 @@ class ElevatorAudioEngine {
             }
 
             if (style === JUMPSCARE_STYLE.RED_HAIR) {
-                // 3. 高音の耳鳴りキーン音＋うねる低音
+                // 3. 高音の耳鳴りキーン音＋うねる低音＋黒髪が覆う風圧ノイズ＆控えめな暗衝撃
+                const hairSrc = ctx.createBufferSource();
+                hairSrc.buffer = this._noiseBuffer;
+                const hairFilter = ctx.createBiquadFilter();
+                hairFilter.type = 'bandpass';
+                hairFilter.frequency.setValueAtTime(1100, t0);
+                hairFilter.frequency.exponentialRampToValueAtTime(340, t0 + 0.36);
+                hairFilter.Q.value = 1.5;
+                const hairGain = ctx.createGain();
+                hairGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+                hairGain.gain.linearRampToValueAtTime(0.28, t0 + 0.012);
+                hairGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.36);
+                hairSrc.connect(hairFilter);
+                hairFilter.connect(hairGain);
+                hairGain.connect(this._sfxBus);
+                hairSrc.onended = () => safeDisconnectAll([hairSrc, hairFilter, hairGain]);
+                hairSrc.start(t0);
+                hairSrc.stop(t0 + 0.38);
+
+                const hitOsc = ctx.createOscillator();
+                const hitGain = ctx.createGain();
+                hitOsc.type = 'triangle';
+                hitOsc.frequency.setValueAtTime(128, t0);
+                hitOsc.frequency.exponentialRampToValueAtTime(42, t0 + 0.26);
+                hitGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+                hitGain.gain.linearRampToValueAtTime(0.28, t0 + 0.003);
+                hitGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.26);
+                hitOsc.connect(hitGain);
+                hitGain.connect(this._sfxBus);
+                hitOsc.onended = () => safeDisconnectAll([hitOsc, hitGain]);
+                hitOsc.start(t0);
+                hitOsc.stop(t0 + 0.28);
+
                 const ring = ctx.createOscillator();
                 const ringGain = ctx.createGain();
                 ring.type = 'sine';
@@ -2569,7 +2603,39 @@ class ElevatorAudioEngine {
             }
 
             if (style === JUMPSCARE_STYLE.SPIRAL_VOID) {
-                // 4. 周波数が螺旋状に沈み込む不協和スイープ音
+                // 4. 周波数が螺旋状に沈み込む不協和スイープ音＋飲み込み低音＆吸い込みノイズ
+                const voidOsc = ctx.createOscillator();
+                const voidGain = ctx.createGain();
+                voidOsc.type = 'triangle';
+                voidOsc.frequency.setValueAtTime(118, t0);
+                voidOsc.frequency.exponentialRampToValueAtTime(38, t0 + 0.34);
+                voidGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+                voidGain.gain.linearRampToValueAtTime(0.28, t0 + 0.004);
+                voidGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.34);
+                voidOsc.connect(voidGain);
+                voidGain.connect(this._sfxBus);
+                voidOsc.onended = () => safeDisconnectAll([voidOsc, voidGain]);
+                voidOsc.start(t0);
+                voidOsc.stop(t0 + 0.36);
+
+                const pullSrc = ctx.createBufferSource();
+                pullSrc.buffer = this._noiseBuffer;
+                const pullFilter = ctx.createBiquadFilter();
+                pullFilter.type = 'bandpass';
+                pullFilter.frequency.setValueAtTime(680, t0);
+                pullFilter.frequency.exponentialRampToValueAtTime(180, t0 + 0.42);
+                pullFilter.Q.value = 1.6;
+                const pullGain = ctx.createGain();
+                pullGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+                pullGain.gain.linearRampToValueAtTime(0.22, t0 + 0.015);
+                pullGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.42);
+                pullSrc.connect(pullFilter);
+                pullFilter.connect(pullGain);
+                pullGain.connect(this._sfxBus);
+                pullSrc.onended = () => safeDisconnectAll([pullSrc, pullFilter, pullGain]);
+                pullSrc.start(t0);
+                pullSrc.stop(t0 + 0.44);
+
                 for (let i = 0; i < r.spiralStartHz.length; i++) {
                     const osc = ctx.createOscillator();
                     const gain = ctx.createGain();
@@ -2658,7 +2724,21 @@ class ElevatorAudioEngine {
                 return;
             }
 
-            // 1. デフォルト（BITE：crawler / mimic）：強烈な不協和音クラスター＋叫びノイズ
+            // 1. デフォルト（BITE：crawler / mimic）：初動重低音ボディ＋強烈な不協和音クラスター＋叫びノイズ
+            const biteOsc = ctx.createOscillator();
+            const biteGain = ctx.createGain();
+            biteOsc.type = 'triangle';
+            biteOsc.frequency.setValueAtTime(150, t0);
+            biteOsc.frequency.exponentialRampToValueAtTime(42, t0 + 0.30);
+            biteGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+            biteGain.gain.linearRampToValueAtTime(0.40, t0 + 0.003);
+            biteGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.30);
+            biteOsc.connect(biteGain);
+            biteGain.connect(this._sfxBus);
+            biteOsc.onended = () => safeDisconnectAll([biteOsc, biteGain]);
+            biteOsc.start(t0);
+            biteOsc.stop(t0 + 0.32);
+
             for (let i = 0; i < r.clusterHz.length; i++) {
                 const baseF = r.clusterHz[i];
                 const osc = ctx.createOscillator();

@@ -1,16 +1,18 @@
 /**
  * audio_foley.js
- * @version v18.0 (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 2)
+ * @version v28.0 (Audio Impact Polish & Clear List Scroll Lock - Phase 3)
  * @changes
- *   - [v18.0] 既存 audio.js を肥大化させずに日常物理音・環境音・2D擬態変貌音をリアルホラー質感へ全面刷新する独立フォーリーモジュールを新規作成
- *   - [v18.0] import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
- *   - [v18.0] 6種のリアルフォーリー音を実装し audioEngine.registerFoleyProvider() へ自己登録：
- *             ① playFootstep：木魚クリック感(高Q単一フィルタ)を完全撤廃し、ヒール着地ボディ＋硬質床響き＋中近距離擦れ＋左右足(L/R)交互ピッチ差＆距離こもりフィルタのリアル靴音へ刷新
- *             ② playDoorSlide：audio.js 管理の doorBus / session / finalizeSession 契約を完全継承し、のこぎり波＆高音三角波を撤廃した重い滑車転がり・鈍い鉄扉衝突「ドッ…」・+56ms 後の乾いた金属噛み合いノイズのみ＋控えめ開放音へ刷新
- *             ③ buildElevatorHum：{ nodes, mainGain } 返却契約により audio.js の離脱・復帰・停止管理を100%継承しつつ、のこぎり波ブザー感を撤廃した暗シャフト風圧ノイズ主役＋低正弦波うなりへ刷新
- *             ④ playDing：明るく軽い D6 を古びた深夜ビルの低め金属チャイム A5(880Hz + 881.8Hz 金属うなり)へ刷新
- *             ⑤ playTransformHorror：SFレーザー風上昇スイープを完全撤廃し、鋭い2連骨軋みクラック＋沈み込む不協和うなり＋湿った擦過ノイズへ刷新
- *             ⑥ playHumanGlassKnock：電子ポコン音を撤廃し、厚い強化ガラスを手のひらで叩く乾いた2連ノック＆低いガラス面共鳴へ刷新
+ *   - [v28.0] playFoleyTransformHorror() に 0.00s 低音ボディ1層（triangle 142→50Hz / gain 0.20 / 0.18s・プチッ音防止3ms立上がり）を追加し、2D擬態変貌時の手前豹変の衝撃を補強（リアル擬態 0.28 との格差維持・FOLEY_SOUND_RECIPES および他5音種は完全無変更）
+ *   - [v18.0] (Horror Pacing, Foley Audio & Left-Behind Ambush - Phase 2)
+ *            - 既存 audio.js を肥大化させずに日常物理音・環境音・2D擬態変貌音をリアルホラー質感へ全面刷新する独立フォーリーモジュールを新規作成
+ *            - import.meta.url クエリ自動伝播(_Q + Promise.all)対応により、main.js の APP_VER からキャッシュ統一を自動継承
+ *            - 6種のリアルフォーリー音を実装し audioEngine.registerFoleyProvider() へ自己登録：
+ *              ① playFootstep：木魚クリック感(高Q単一フィルタ)を完全撤廃し、ヒール着地ボディ＋硬質床響き＋中近距離擦れ＋左右足(L/R)交互ピッチ差＆距離こもりフィルタのリアル靴音へ刷新
+ *              ② playDoorSlide：audio.js 管理の doorBus / session / finalizeSession 契約を完全継承し、のこぎり波＆高音三角波を撤廃した重い滑車転がり・鈍い鉄扉衝突「ドッ…」・+56ms 後の乾いた金属噛み合いノイズのみ＋控えめ開放音へ刷新
+ *              ③ buildElevatorHum：{ nodes, mainGain } 返却契約により audio.js の離脱・復帰・停止管理を100%継承しつつ、のこぎり波ブザー感を撤廃した暗シャフト風圧ノイズ主役＋低正弦波うなりへ刷新
+ *              ④ playDing：明るく軽い D6 を古びた深夜ビルの低め金属チャイム A5(880Hz + 881.8Hz 金属うなり)へ刷新
+ *              ⑤ playTransformHorror：SFレーザー風上昇スイープを完全撤廃し、鋭い2連骨軋みクラック＋沈み込む不協和うなり＋湿った擦過ノイズへ刷新
+ *              ⑥ playHumanGlassKnock：電子ポコン音を撤廃し、厚い強化ガラスを手のひらで叩く乾いた2連ノック＆低いガラス面共鳴へ刷新
  *
  * 責務：リアルな深夜ビルホラーの日常物理音・環境音・変貌音の波形合成と audioEngine への自己登録
  *       ※Tier 1拡張モジュールとして constants.js / audio.js のみ参照し、マスターLPF(2750Hz)・コンプレッサー(-14dB)・音デフォルトOFF・iPhoneスピーカー帯域最適化・5経路自動復旧を100%継承
@@ -893,6 +895,21 @@ function playFoleyTransformHorror(ctx, sfxBus, noiseBuffer, t0) {
     const r = FOLEY_SOUND_RECIPES.transformHorror;
 
     try {
+        // 0.00s 低音ボディ（triangle 142 → 50Hz / gain 0.20 / 0.18s・プチッ音防止3ms立上がり）
+        const bodyOsc = ctx.createOscillator();
+        const bodyGain = ctx.createGain();
+        bodyOsc.type = 'triangle';
+        bodyOsc.frequency.setValueAtTime(142, t0);
+        bodyOsc.frequency.exponentialRampToValueAtTime(50, t0 + 0.18);
+        bodyGain.gain.setValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0);
+        bodyGain.gain.linearRampToValueAtTime(safeExpVal(0.20), t0 + 0.003);
+        bodyGain.gain.exponentialRampToValueAtTime(AUDIO_CONFIG.MIN_EXP_GAIN, t0 + 0.18);
+        bodyOsc.connect(bodyGain);
+        bodyGain.connect(sfxBus);
+        bodyOsc.onended = () => safeDisconnectAll([bodyOsc, bodyGain]);
+        bodyOsc.start(t0);
+        bodyOsc.stop(t0 + 0.20);
+
         // レイヤー1：鋭く乾いた2連の骨・首折れクラック（0ms / +78ms：至近距離変貌の即座反応性を確保）
         if (noiseBuffer) {
             const c1 = ctx.createBufferSource();
