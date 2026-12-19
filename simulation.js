@@ -1,8 +1,10 @@
 /**
  * simulation.js
- * @version v25.0 (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 3)
+ * @version v27.0 (Lower Floor Polish, RealBreaker Speed & Mimic Timing - Phase 3)
  * @changes
- *   - [v25.0] 案B採用により照明・電灯制御は現行 SEQUENTIAL_OUT のまま完全無変更とし、全23停車階化(FLOOR_NUMBERS拡張)に伴い移動中鉄索軋み音 shouldPlayCableGroanThisMove の発火条件を floorDiff >= 3 → floorDiff >= 2 へ同期（2階差移動 0.84s でも到着ベル 80ms 前に軋み音完了・節目 idx 5/9/14/18 の4回鳴動を完全維持／その他すべての進行・判定・音響ロジックは完全無変更）
+ *   - [v27.0] 壁破り怪物(REAL_BREAKER)の速度引き上げ(speed: 0.40 → 0.50)へ位相同期・軌道補正する3定数のみ更新：横ドア合流係数 laneMergeRate を 5.5 → 6.5、歩行アニメ角速度 phaseRate を 11.6 → 13.5（4.297歩/秒・足音との誤差0.07%）、足音テンポ stepRate を 9.2 → 8.6（4.30歩/秒・1歩0.233s）（その他すべての進行・判定・音響ロジックは完全無変更）
+ *   - [v25.0] (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 3)
+ *            - 案B採用により照明・電灯制御は現行 SEQUENTIAL_OUT のまま完全無変更とし、全23停車階化(FLOOR_NUMBERS拡張)に伴い移動中鉄索軋み音 shouldPlayCableGroanThisMove の発火条件を floorDiff >= 3 → floorDiff >= 2 へ同期（2階差移動 0.84s でも到着ベル 80ms 前に軋み音完了・節目 idx 5/9/14/18 の4回鳴動を完全維持／その他すべての進行・判定・音響ロジックは完全無変更）
  *   - [v24.0] (RealBreaker Rush Speed & Phase-Synced Motion - Phase 4)
  *            - 壁破り怪物(REAL_BREAKER)の猛突進リバランスとして、BREAKER_DOOR_STUN_SEC を 0.32 → 0.14、BREAKER_UPPER_FALL_SEC を 0.36 → 0.30 へ短縮
  *            - REAL_BREAKER の横ドア合流係数を 3.2 → 5.5 へ引き上げ、ドア粉砕直後に廊下中央寄りへ勢いよく飛び出す軌道へ補正
@@ -922,7 +924,7 @@ function updateEntities(sc, dt) {
         if (SIDE_DOOR_CONFIG[ent.source]) {
             const curDoor = sc.doorStates[ent.source] || 0;
             sc.doorStates[ent.source] = Math.min(1, curDoor + dt * 3.8);
-            const laneMergeRate = (ent.kind === ENTITY_KIND.REAL_BREAKER) ? 5.5 : 3.2;
+            const laneMergeRate = (ent.kind === ENTITY_KIND.REAL_BREAKER) ? 6.5 : 3.2;
             ent.lane += (ent.targetLane - ent.lane) * Math.min(1, dt * laneMergeRate);
         }
 
@@ -1067,7 +1069,7 @@ function updateEntities(sc, dt) {
             ) {
                 phaseRate = 14;
             } else if (ent.kind === ENTITY_KIND.REAL_BREAKER) {
-                phaseRate = 11.6;
+                phaseRate = 13.5;
             }
             ent.phase += dt * phaseRate;
         }
@@ -1127,7 +1129,7 @@ function updateEntities(sc, dt) {
         } else if (ent.kind === ENTITY_KIND.CRAWLER || ent.kind === ENTITY_KIND.DROP_LURKER) {
             stepRate = 13;
         } else if (ent.kind === ENTITY_KIND.REAL_BREAKER) {
-            stepRate = 9.2;
+            stepRate = 8.6;
         } else if (ent.kind === ENTITY_KIND.HAT_WOMAN) {
             stepRate = 5.5;
         }

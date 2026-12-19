@@ -1,8 +1,10 @@
 /**
  * main.js
- * @version v26.0 (Overtake Monsters, Women Duo & Pacing Optimization - Phase 3)
+ * @version v27.0 (Lower Floor Polish, RealBreaker Speed & Mimic Timing - Phase 4)
  * @changes
- *   - [v26.0] キャッシュバスター統一バージョン APP_VER を '26' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v27.0] キャッシュバスター統一バージョン APP_VER を '27' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
+ *   - [v26.0] (Overtake Monsters, Women Duo & Pacing Optimization - Phase 3)
+ *            - キャッシュバスター統一バージョン APP_VER を '26' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v25.0] (Dual Blackout Floors, Real Duo & Deep Floor Polish - Phase 4)
  *            - キャッシュバスター統一バージョン APP_VER を '25' へ更新し、全28モジュールへ自動伝播（起動シーケンス・並列ロード・メインループ本体は無変更）
  *   - [v24.0] (RealBreaker Rush Speed & Phase-Synced Motion - Phase 5)
@@ -72,7 +74,7 @@
  */
 
 /** 全モジュール統一キャッシュバージョン（次回以降の更新時はここ1箇所だけ変更すれば全モジュールへ自動伝播） */
-export const APP_VER = '26';
+export const APP_VER = '27';
 
 const _inParams = new URL(import.meta.url).searchParams;
 const _inV = _inParams.get('v') || '';
